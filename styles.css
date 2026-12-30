@@ -86,6 +86,8 @@ img,svg,canvas,video{max-width:100%;height:auto;}
 .hero-meta .y{font-size:20px;letter-spacing:3px;} .hero-meta .ym{color:var(--clay);font-weight:600;}
 .date-nav{display:flex;gap:8px;align-items:center;margin:6px 0 16px;}
 .date-nav button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line2);background:var(--paper);cursor:pointer;font-size:18px;color:var(--ink2);}
+.date-nav button:disabled{opacity:.35;cursor:not-allowed;}
+.date-nav button.today-btn{width:auto;padding:0 12px;font-size:14px;font-family:var(--serif);color:var(--clay);font-weight:600;}
 .date-nav .cur{font-family:var(--serif);font-weight:600;flex:1;text-align:center;font-size:15px;}
 
 /* track tiles (today) */
@@ -350,6 +352,7 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 
 /* 日历节日 */
 .cal-cell.is-hol{background:linear-gradient(135deg,#fdf0eb,#f9e8e0);border-color:#e8c5b8;}
+.cal-cell.future{opacity:.4;cursor:default;}
 .cal-hol{display:block;font-size:9px;color:var(--clay);font-weight:600;line-height:1;margin-bottom:2px;text-align:center;}
 /* 节日列表 */
 .hol-list{display:flex;flex-direction:column;gap:8px;}
@@ -373,6 +376,13 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 .search-item:hover{background:var(--bg3);}
 .search-date{font-family:var(--display);font-size:13px;color:var(--clay);min-width:92px;font-weight:600;}
 .search-snippet{font-size:13px;color:var(--ink);flex:1;}
+
+/* 本周小结卡片 */
+.wk-sum{margin-top:14px;padding:14px;}
+.wk-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px dashed var(--border);}
+.wk-row:last-child{border-bottom:none;}
+.wk-row span{font-size:13px;color:var(--muted);}
+.wk-row b{font-family:var(--display);font-size:16px;color:var(--clay);font-weight:600;}
 
 
 
