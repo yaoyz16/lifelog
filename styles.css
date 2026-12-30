@@ -149,6 +149,17 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 .mic-btn .mic-i{font-size:16px;line-height:1;}
 .mic-btn:hover{border-color:var(--clay);color:var(--clay);}
 .mic-btn.rec{background:var(--clay);color:#fff;border-color:var(--clay);animation:micpulse 1.2s infinite;}
+.vbtn{border:1px solid var(--line2);background:var(--paper);color:var(--ink2);border-radius:18px;
+  padding:6px 13px 6px 10px;cursor:pointer;font-family:var(--sans);font-size:13px;display:inline-flex;align-items:center;gap:5px;
+  transition:.15s;line-height:1;}
+.vbtn .mic-i{font-size:15px;line-height:1;}
+.vbtn:hover{border-color:var(--clay);color:var(--clay);}
+.vbtn.rec{background:var(--clay);color:#fff;border-color:var(--clay);animation:micpulse 1.2s infinite;}
+.vbtn{flex:1;justify-content:center;}
+.drink-tip{font-family:var(--serif);font-size:12px;color:var(--ink2);background:var(--bg2);border:1px solid var(--line);
+  border-radius:8px;padding:5px 9px;margin-top:8px;}
+.drink-tip:empty{display:none;}
+
 @keyframes micpulse{0%,100%{box-shadow:0 0 0 0 rgba(194,85,59,.4)}50%{box-shadow:0 0 0 8px rgba(194,85,59,0)}}
 .mic-hint{font-size:12px;color:var(--muted);font-family:var(--serif);}
 .mic-hint.live{color:var(--clay);}
