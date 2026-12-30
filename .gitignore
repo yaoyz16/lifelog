@@ -1,0 +1,6 @@
+seed.js
+icon-square.svg
+shots/
+.playwright-cli/
+*.log
+.DS_Store
