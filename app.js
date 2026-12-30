@@ -29,6 +29,64 @@ const HOLIDAYS = {
 };
 function holidayFor(month, day){ return HOLIDAYS[`${pad2(month)}-${pad2(day)}`] || null; }
 
+/* ---------- 黄历：农历·干支·宜忌·箴言 ---------- */
+// 农历查找表 2000-2099 (index = year - 2000)，编码：bits0-3=闰月号, bits4-15=月大小, bit16=闰月大小
+const LUNAR_INFO=[0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0,0x0a2e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a2d0,0x0d150,0x0f252];
+const LUNAR_BASE=new Date(2000,1,5); // 农历2000年正月初一
+const LU_MONTHS=['正月','二月','三月','四月','五月','六月','七月','八月','九月','十月','冬月','腊月'];
+const LU_DAYS=['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
+const STEMS=['甲','乙','丙','丁','戊','己','庚','辛','壬','癸'];
+const BRANCHES=['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+const ANIMALS=['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡','狗','猪'];
+
+function lYearDays(y){let i=LUNAR_INFO[y-2000];let s=348;for(let b=0x8000;b>0x8;b>>=1)s+=(i&b)?1:0;return s+leapDays(y);}
+function leapMonth(y){return LUNAR_INFO[y-2000]&0xf;}
+function leapDays(y){return leapMonth(y)?((LUNAR_INFO[y-2000]&0x10000)?30:29):0;}
+function lMonthDays(y,m){return(LUNAR_INFO[y-2000]&(0x10000>>m))?30:29;}
+
+function solar2lunar(y,m,d){
+  const tgt=new Date(y,m-1,d); let off=Math.round((tgt-LUNAR_BASE)/86400000);
+  if(off<0) return null;
+  let ly,temp; for(ly=2000;ly<2100&&off>0;ly++){temp=lYearDays(ly);off-=temp;}
+  if(off<0){off+=temp;ly--;}
+  const lp=leapMonth(ly); let isLeap=false,lm;
+  for(lm=1;lm<13&&off>=0;lm++){
+    if(lp>0&&lm===lp+1&&!isLeap){lm--;isLeap=true;temp=leapDays(ly);}
+    else{temp=lMonthDays(ly,lm);}
+    if(isLeap&&lm===lp+1)isLeap=false;
+    off-=temp;
+  }
+  if(off===0&&lp>0&&lm===lp+1){if(isLeap)isLeap=false;else{isLeap=true;lm--;}}
+  if(off<0){off+=temp;lm--;}
+  return{year:ly,month:lm,day:off+1,isLeap};
+}
+function lunarStr(l){ if(!l) return '—'; return (l.isLeap?'闰':'')+LU_MONTHS[l.month-1]+LU_DAYS[l.day-1]; }
+
+function jdn(y,m,d){const a=Math.floor((14-m)/12);const yy=y+4800-a;const mm=m+12*a-3;return d+Math.floor((153*mm+2)/5)+365*yy+Math.floor(yy/4)-Math.floor(yy/100)+Math.floor(yy/400)-32045;}
+function ganzhiDay(y,m,d){const idx=(jdn(y,m,d)+49)%60;return STEMS[idx%10]+BRANCHES[idx%12];}
+function ganzhiYear(y){return STEMS[(y-4)%10]+BRANCHES[(y-4)%12];}
+function animalYear(y){return ANIMALS[(y-4)%12];}
+
+const YI_LIST=['祭祀','祈福','出行','嫁娶','动土','安床','开市','交易','纳财','栽种','入学','求医','移徙','扫舍','修造','会友','纳畜','冠笄','立约','求职'];
+const JI_LIST=['开市','动土','嫁娶','出行','安葬','破土','栽种','求医','移徙','诉讼','针灸','伐木','远行','投资'];
+function yiJi(y,m,d){const g=(jdn(y,m,d)+49)%60;const yi=[],ji=[];for(let i=0;i<3;i++){const v=YI_LIST[(g*7+i*13)%YI_LIST.length];if(!yi.includes(v))yi.push(v);}for(let i=0;i<2;i++){const v=JI_LIST[(g*11+i*17)%JI_LIST.length];if(!ji.includes(v))ji.push(v);}return{yi,ji};}
+
+const QUOTES=['日日行，不怕千万里；常常做，不怕千万事。','不积跬步，无以至千里；不积小流，无以成江海。','今日事，今日毕。','千里之行，始于足下。','业精于勤，荒于嬉；行成于思，毁于随。','一寸光阴一寸金，寸金难买寸光阴。','路漫漫其修远兮，吾将上下而求索。','天行健，君子以自强不息。','地势坤，君子以厚德载物。','宝剑锋从磨砺出，梅花香自苦寒来。','少壮不努力，老大徒伤悲。','纸上得来终觉浅，绝知此事要躬行。','盛年不重来，一日难再晨。','莫等闲，白了少年头，空悲切。','勤能补拙，俭以养廉。','海纳百川，有容乃大。','静以修身，俭以养德。','锲而不舍，金石可镂。','工欲善其事，必先利其器。','三人行，必有我师焉。','学而不思则罔，思而不学则殆。','知之者不如好之者，好之者不如乐之者。','发奋识遍天下字，立志读尽人间书。','笨鸟先飞早入林。','世上无难事，只怕有心人。','有志者事竟成。','读书破万卷，下笔如有神。','黑发不知勤学早，白首方悔读书迟。','衣带渐宽终不悔，为伊消得人憔悴。','欲穷千里目，更上一层楼。'];
+function dailyQuote(y,m,d){return QUOTES[(jdn(y,m,d))%QUOTES.length];}
+
+function almanacHtml(dateStr){
+  const d=parseYMD(dateStr); const y=d.getFullYear(),m=d.getMonth()+1,dd=d.getDate();
+  const l=solar2lunar(y,m,dd);
+  if(!l) return '<div class="card almanac"><div class="section-title">📜 黄历</div><div class="small muted">农历2000年以前的日期暂不支持</div></div>';
+  const gz=ganzhiYear(l.year), an=animalYear(l.year), gd=ganzhiDay(y,m,dd);
+  const r=yiJi(y,m,dd); const q=dailyQuote(y,m,dd);
+  return `<div class="card almanac">
+    <div class="alm-head"><span class="alm-lunar">${lunarStr(l)}</span><span class="alm-gz">${gz}年 · 属${an} · ${gd}日</span></div>
+    <div class="alm-yj"><div class="alm-yi"><span class="yj-l">宜</span>${r.yi.map(s=>`<span class="yj-tag yi">${s}</span>`).join('')}</div><div class="alm-ji"><span class="yj-l">忌</span>${r.ji.map(s=>`<span class="yj-tag ji">${s}</span>`).join('')}</div></div>
+    <div class="alm-quote">『${q}』</div>
+  </div>`;
+}
+
 /* ---------- IndexedDB ---------- */
 let DB=null;
 function openDB(){
@@ -168,6 +226,7 @@ async function renderToday(){
       ${h.isToday?'':`<button onclick="goToday()" class="today-btn" title="回到今天">今</button>`}
       <button onclick="navDay(1)" aria-label="后一天" ${date>=todayYMD()?'disabled':''}>›</button>
     </div>
+    ${almanacHtml(date)}
     <button class="quick-add" onclick="openEditor('${date}','smart')">✨ 速记 — 说一段话，自动填写各项</button>
     <div class="tracks">
       ${moodTile(e)} ${workTile(e)} ${exTile(e)} ${lifeTile(e)}
