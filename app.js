@@ -40,9 +40,11 @@ function dbAllMap(){ return dbAll().then(a=>{ const m={}; a.forEach(e=>m[e.date]
 
 /* ---------- 设置 ---------- */
 const LS_KEY='lifelog.settings';
-let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:''}, theme:'light' };
-function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); SET.sync=Object.assign(SET.sync,s.sync||{}); if(s.theme)SET.theme=s.theme; }catch(e){} }
-function saveSet(){ localStorage.setItem(LS_KEY, JSON.stringify({sync:SET.sync, theme:SET.theme})); }
+let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:''}, theme:'light', pass:'' };
+function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); SET.sync=Object.assign(SET.sync,s.sync||{}); if(s.theme)SET.theme=s.theme; if(s.pass!=null)SET.pass=s.pass; }catch(e){} }
+function saveSet(){ localStorage.setItem(LS_KEY, JSON.stringify({sync:SET.sync, theme:SET.theme, pass:SET.pass})); }
+/* 简易 SHA-256（密码哈希，不存明文） */
+async function sha256(s){ const buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join(''); }
 
 /* ---------- 跨视图状态 ---------- */
 const STATE={ view:'today', date:todayYMD(), histYear:new Date().getFullYear(), histMonth:new Date().getMonth(),
@@ -604,6 +606,17 @@ function renderSettings(){
       <div class="setting-row"><div><div class="k">立即同步一次</div><div class="d">手动拉取 / 推送</div></div><button class="btn" onclick="manualSync()">同步</button></div>
     </div>
     <div class="card">
+      <div class="section-title">应用访问密码 ${SET.pass?'<span class="chip on" style="margin-left:4px">已启用</span>':'<span class="small muted" style="margin-left:4px">未启用</span>'}</div>
+      <p class="small muted" style="margin:-6px 0 12px">启用后，任何人打开此网址都需先输入密码才能看到界面，防止他人随意进入。仅锁当前设备浏览器。</p>
+      ${SET.pass?`
+        <div class="setting-row"><div><div class="k">关闭密码</div><div class="d">不再需要密码即可进入</div></div><button class="btn" onclick="removePass()">关闭</button></div>
+        <div class="setting-row"><div><div class="k">修改密码</div><div class="d">设置新的访问密码</div></div><button class="btn" onclick="changePass()">修改</button></div>
+      `:`
+        <div class="field"><input type="password" id="newPass" placeholder="设置访问密码（至少3位）" autocomplete="new-password"></div>
+        <button class="btn primary" onclick="setPass()">启用密码保护</button>
+      `}
+    </div>
+    <div class="card">
       <div class="section-title">关于</div>
       <p class="small muted">生活志 LifeLog · 数据存于本地浏览器（IndexedDB）与你自己的私有 GitHub 仓库，无第三方服务器。<br>记录从 2027 年开始也无妨，任意日期均可补记与编辑。</p>
       <div style="margin-top:10px"><button class="btn danger" onclick="clearLocal()">清空本地数据</button></div>
@@ -634,6 +647,22 @@ async function clearLocal(){
   if(!confirm('确定清空本地所有记录？不影响已同步到 GitHub 的数据。')) return;
   const all=await dbAll(); for(const e of all) await dbDel(e.date); toast('本地已清空','ok'); refreshCurrent();
 }
+/* 访问密码管理 */
+async function setPass(){
+ const v=$('#newPass').value.trim();
+ if(v.length<3){ toast('密码至少3位','err'); return; }
+ SET.pass=await sha256(v); saveSet(); toast('已启用密码保护，下次打开需输入密码','ok'); renderSettings();
+}
+async function removePass(){
+ if(!confirm('确定关闭访问密码？关闭后任何人打开网址即可进入。')) return;
+ SET.pass=''; saveSet(); toast('已关闭密码保护','ok'); renderSettings();
+}
+async function changePass(){
+ const v=prompt('请输入新的访问密码（至少3位）');
+ if(v===null) return;
+ if(v.trim().length<3){ toast('密码至少3位','err'); return; }
+ SET.pass=await sha256(v.trim()); saveSet(); toast('密码已修改','ok'); renderSettings();
+}
 
 /* ---------- Toast ---------- */
 function toast(msg, type){ const t=document.createElement('div'); t.className='toast '+(type||''); t.textContent=msg;
@@ -651,13 +680,38 @@ function bind(){
 }
 async function init(){
   loadSet(); document.body.className='theme-'+SET.theme;
-  await openDB();
-  bind();
+  await openDB(); bind();
+  if(SET.pass){ showLock(); return; }  // 设了访问密码 → 先锁屏，不解锁不进入
+  startApp();
+}
+async function startApp(){
+  _unlocked=true;
   const d=new Date();
   $('#todayLabel').textContent=`${d.getFullYear()}年 · ${cnNum(d.getMonth()+1)}月`;
-  setView('today');
-  setSyncDot('off');
+  setView('today'); setSyncDot('off');
   if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
   if(syncConfigured()){ doSync({toast:false}).then(()=>{ if(STATE.view==='today') renderToday(); }); }
+}
+let _unlocked=false;
+/* 访问密码锁 */
+async function showLock(){
+  const appbar=$('#main')?.parentElement; // 就盖在 body 上
+  let el=$('#lockScr');
+  if(!el){ el=document.createElement('div'); el.id='lockScr'; el.className='lock-scr';
+    el.innerHTML=`<div class="lock-card"><div class="lock-mark">志</div><div class="lock-title">生活志</div>
+      <p class="lock-sub">请输入访问密码</p>
+      <input type="password" id="lockInput" placeholder="访问密码" autocomplete="off">
+      <div class="lock-err" id="lockErr"></div>
+      <button class="btn primary lock-go" id="lockBtn">进入</button></div>`;
+    document.body.appendChild(el);
+    const go=async()=>{ const v=$('#lockInput').value.trim(); if(!v) return;
+      const h=await sha256(v);
+      if(h===SET.pass){ el.remove(); await startApp(); }
+      else { $('#lockErr').textContent='密码不正确'; $('#lockInput').select(); }
+    };
+    $('#lockBtn').addEventListener('click',go);
+    $('#lockInput').addEventListener('keydown',e=>{ if(e.key==='Enter') go(); });
+  }
+  el.style.display='flex'; setTimeout(()=>$('#lockInput')?.focus(),100);
 }
 window.addEventListener('DOMContentLoaded', init);
