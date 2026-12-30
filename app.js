@@ -164,8 +164,9 @@ async function renderToday(){
     </div>
     <div class="date-nav">
       <button onclick="navDay(-1)" aria-label="前一天">‹</button>
-      <div class="cur">${date}　${h.w}</div>
-      <button onclick="navDay(1)" aria-label="后一天">›</button>
+      <div class="cur">${date}　${h.w}${h.isToday?' · 今天':''}</div>
+      ${h.isToday?'':`<button onclick="goToday()" class="today-btn" title="回到今天">今</button>`}
+      <button onclick="navDay(1)" aria-label="后一天" ${date>=todayYMD()?'disabled':''}>›</button>
     </div>
     <button class="quick-add" onclick="openEditor('${date}','smart')">✨ 速记 — 说一段话，自动填写各项</button>
     <div class="tracks">
@@ -174,23 +175,43 @@ async function renderToday(){
     ${await todayFooter(all)}
   `;
 }
-function navDay(n){ STATE.date=addDays(STATE.date,n); renderToday(); }
+function navDay(n){ const nd=addDays(STATE.date,n); if(nd>todayYMD()) return; STATE.date=nd; renderToday(); }
+function goToday(){ STATE.date=todayYMD(); renderToday(); }
 
 async function todayFooter(all){
   const logged=Object.values(all).filter(hasContent).length;
   const streak=computeStreak(all);
+  // 今年第N天
+  const now=new Date(); const jan1=new Date(now.getFullYear(),0,1);
+  const dayOfYear=Math.floor((now-jan1)/86400000)+1;
   // 下一个节日
-  const now=new Date(); const y=now.getFullYear();
   let nextHol=null, nextDays=999;
   for(let dy=0;dy<=60;dy++){
     const dt=new Date(now); dt.setDate(dt.getDate()+dy);
     const h=holidayFor(dt.getMonth()+1, dt.getDate());
     if(h){ nextHol=h; nextDays=dy; break; }
   }
+  // 本周小结
+  const wkStart=addDaysD(now, -(now.getDay()===0?6:now.getDay()-1));
+  const wkEnd=addDaysD(wkStart,6);
+  const wkEntries=Object.values(all).filter(e=>{ const d=parseYMD(e.date); return d>=wkStart&&d<=wkEnd&&hasContent(e); });
+  const wkMood=avg(wkEntries.map(e=>e.mood?.v).filter(v=>v!=null));
+  const wkWork=wkEntries.reduce((s,e)=>s+(+e.work?.hours||0),0);
+  const wkEx=wkEntries.reduce((s,e)=>s+(e.exercise||[]).reduce((a,x)=>a+(+x.min||0),0),0);
+  const wkMoodStr=wkMood!=null?(MOOD[Math.round(wkMood)-1]?.[2]||'')+' '+wkMood.toFixed(1):'—';
+  const todayStr=todayYMD();
   return `<div class="today-foot">
     <div class="ff-item"><span class="ff-n">${streak}</span><span class="ff-l">连续记录</span></div>
+    <div class="ff-item"><span class="ff-n">${dayOfYear}</span><span class="ff-l">今年第${dayOfYear}天</span></div>
     <div class="ff-item"><span class="ff-n">${logged}</span><span class="ff-l">总记录天</span></div>
     ${nextHol?`<div class="ff-item"><span class="ff-n">${nextDays===0?'今天':nextDays+'天'}</span><span class="ff-l">${nextHol}</span></div>`:''}
+  </div>
+  <div class="card wk-sum">
+    <div class="section-title">📋 本周小结（${ymd(wkStart).slice(5)} ~ ${ymd(wkEnd).slice(5)}）</div>
+    <div class="wk-row"><span>记录</span><b>${wkEntries.length}天</b></div>
+    <div class="wk-row"><span>平均心情</span><b>${wkMoodStr}</b></div>
+    <div class="wk-row"><span>工作总计</span><b>${wkWork}小时</b></div>
+    <div class="wk-row"><span>运动总计</span><b>${wkEx}分钟</b></div>
   </div>`;
 }
 
@@ -243,6 +264,7 @@ let EDITMOOD_V=null, EDITSLEEP_Q=null, EDITOR_EX=[], EDITOR_PHOTOS=[];
 const TRACK_NAMES={smart:'速记',mood:'心记',work:'工作',exercise:'运动',life:'起居'};
 
 async function openEditor(date, track){
+  if(date>todayYMD()){ toast('不能提前填写未来的内容','err'); return; }
   EDIT_DATE=date; EDITOR_TRACK=track||'mood';
   const e=await dbGet(date) || blankEntry(date);
   EDITOR_EX = JSON.parse(JSON.stringify(e.exercise||[]));
@@ -656,8 +678,8 @@ async function renderHistory(){
   let cells='';
   for(let i=0;i<dow;i++) cells+='<div class="cal-cell empty"></div>';
   for(let d=1;d<=lastD;d++){ const ds=`${y}-${pad2(m+1)}-${pad2(d)}`; const e=all[ds]; const me=MOOD.find(o=>o[1]==''+(e?.mood?.v));
-    const hol=holidayFor(m+1,d);
-    cells+=`<div class="cal-cell ${ds===todayYMD()?'today':''} ${e&&hasContent(e)?'has':''} ${hol?'is-hol':''}" onclick="openEditor('${ds}')" ${hol?`title="${hol}"`:''}>
+    const hol=holidayFor(m+1,d); const isFuture=ds>todayYMD();
+    cells+=`<div class="cal-cell ${ds===todayYMD()?'today':''} ${e&&hasContent(e)?'has':''} ${hol?'is-hol':''} ${isFuture?'future':''}" ${isFuture?'':'onclick="openEditor(\''+ds+'\')"'} ${hol?`title="${hol}"`:''}>
       ${hol?`<span class="cal-hol">${hol}</span>`:''}<span class="mood-e">${me?me[0]:''}</span><span class="dnum">${d}</span>${e&&hasContent(e)?'<span class="fill-dot"></span>':''}</div>`; }
   // 本月节日列表
   let holList='';
@@ -796,6 +818,10 @@ async function renderStats(){
       <div class="chart">${lineChart(buckets.map(b=>({l:b.label,v:b.mood})))}</div>
     </div>
     <div class="card">
+      <div class="section-title">${bucketLabel(R)} · 运动时长（分钟）</div>
+      <div class="chart">${barChart(buckets.map(b=>({l:b.label,v:b.ex})))}</div>
+    </div>
+    <div class="card">
       <div class="section-title">运动类型分布</div>
       <div class="chart">${donut(exByType)}</div>
     </div>
@@ -822,21 +848,22 @@ function bucketize(inRange, R){
   if(R.type==='day'){
     let d=new Date(R.start);
     while(d<=R.end){ const ds=ymd(d); const day=inRange.filter(e=>e.date===ds);
-      buckets.push({label:'日'+'一二三四五六日'[d.getDay()], work:sum(day,'work'), mood:avgMood(day), date:ds}); d=addDaysD(d,1); }
+      buckets.push({label:'日'+'一二三四五六日'[d.getDay()], work:sum(day,'work'), mood:avgMood(day), ex:sumEx(day), date:ds}); d=addDaysD(d,1); }
   } else if(R.type==='week'){
     let d=new Date(R.start);
     while(d<=R.end){ const we=addDaysD(d,6); const wk=inRange.filter(e=>{const x=parseYMD(e.date);return x>=d&&x<=we;});
       const jan1=new Date(d.getFullYear(),0,1);
       const wn=Math.ceil(((d-jan1)/86400000)+jan1.getDay()/7+1);
-      buckets.push({label:`W${wn}`, work:sum(wk,'work'), mood:avgMood(wk)}); d=addDaysD(d,7); }
+      buckets.push({label:`W${wn}`, work:sum(wk,'work'), mood:avgMood(wk), ex:sumEx(wk)}); d=addDaysD(d,7); }
   } else {
     let d=new Date(R.start);
     while(d<=R.end){ const me=new Date(d.getFullYear(),d.getMonth()+1,0); const mo=inRange.filter(e=>{const x=parseYMD(e.date);return x>=d&&x<=me;});
-      buckets.push({label:`${d.getMonth()+1}月`, work:sum(mo,'work'), mood:avgMood(mo)}); d=new Date(d.getFullYear(),d.getMonth()+1,1); }
+      buckets.push({label:`${d.getMonth()+1}月`, work:sum(mo,'work'), mood:avgMood(mo), ex:sumEx(mo)}); d=new Date(d.getFullYear(),d.getMonth()+1,1); }
   }
   return buckets;
 }
 function sum(arr,key){ if(key==='work') return arr.reduce((s,e)=>s+(+e.work?.hours||0),0); return 0; }
+function sumEx(arr){ return arr.reduce((s,e)=>s+(e.exercise||[]).reduce((a,x)=>a+(+x.min||0),0),0); }
 function avgMood(arr){ return arr.length?avg(arr.map(e=>e.mood?.v).filter(v=>v!=null)):null; }
 
 /* 图表（纯 SVG/CSS） */
@@ -1006,8 +1033,13 @@ async function startApp(){
   const d=new Date();
   $('#todayLabel').textContent=`${d.getFullYear()}年 · ${cnNum(d.getMonth()+1)}月`;
   setView('today'); setSyncDot('off');
-  if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
-  if(syncConfigured()){ doSync({toast:false}).then(()=>{ if(STATE.view==='today') renderToday(); }); }
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+    // SW 更新后自动刷新（手机端自动获取新版）
+    navigator.serviceWorker.addEventListener('controllerchange', ()=>{ location.reload(); });
+    navigator.serviceWorker.addEventListener('message', (e)=>{ if(e.data&&e.data.type==='sw-updated') location.reload(); });
+  }
+  if(syncConfigured()){ doSync({toast:false}).then(()=>{ refreshCurrent(); }); }
   // 页面可见时自动同步（从其他标签切回来时拉取最新）
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden && syncConfigured() && !syncBusy) doSync({toast:true}).then(()=>{ if(STATE.view==='today') renderToday(); }); });
   // 定时同步：每3分钟自动拉取一次
