@@ -109,6 +109,12 @@ img,svg,canvas,video{max-width:100%;height:auto;}
 .t-diet .track-ico{background:#fbf2e0;color:var(--gold);}
 .t-sleep .track-ico{background:#eceaf2;color:#6c5b9e;}
 .t-mood .track-ico{background:#f6e7e3;color:var(--clay);}
+.t-life .track-ico{background:#e7eeef;color:#5b7a83;}
+/* 轻量卡片底色，区分各模块 */
+.t-mood{background:linear-gradient(135deg,#fdf6f2,#f8f0ea);}
+.t-work{background:linear-gradient(135deg,#f5f6fa,#eef0f5);}
+.t-ex{background:linear-gradient(135deg,#f2f8f2,#e9f1e9);}
+.t-life{background:linear-gradient(135deg,#f0f5f6,#e7eeef);}
 .t-body .track-ico{background:#e7eeef;color:#5b7a83;}
 .t-note .track-ico{background:#f1ece2;color:var(--ink2);}
 
@@ -341,6 +347,16 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 /* 速记按钮 */
 .quick-add{display:block;width:100%;margin:0 0 14px;padding:14px;border:1.5px dashed var(--clay);border-radius:var(--r2);background:linear-gradient(135deg,#faf5ef,#f5ede0);color:var(--clay);font-family:var(--serif);font-weight:600;font-size:15px;cursor:pointer;transition:.15s;letter-spacing:1px;}
 .quick-add:hover{background:var(--clay);color:#fff;border-style:solid;}
+
+/* 日历节日 */
+.cal-cell.is-hol{background:linear-gradient(135deg,#fdf0eb,#f9e8e0);border-color:#e8c5b8;}
+.cal-hol{display:block;font-size:9px;color:var(--clay);font-weight:600;line-height:1;margin-bottom:2px;text-align:center;}
+/* 节日列表 */
+.hol-list{display:flex;flex-direction:column;gap:8px;}
+.hol-item{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:10px;background:linear-gradient(135deg,#fdf6f2,#f8f0ea);border:1px solid #f0dde2;}
+.hol-item.today{border-color:var(--clay);box-shadow:0 0 0 2px rgba(194,85,59,.15);}
+.hol-date{font-family:var(--display);font-size:13px;color:var(--muted);min-width:110px;}
+.hol-name{font-family:var(--serif);font-weight:600;font-size:15px;color:var(--clay);}
 
 
 
