@@ -338,9 +338,9 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 .tile-photo{width:56px;height:56px;border-radius:8px;object-fit:cover;cursor:pointer;border:1px solid var(--line);}
 .tile-photo-more{font-size:12px;color:var(--muted);align-self:center;}
 
-/* 聚焦板块高亮（点击今日卡片进入时） */
-.field.focus-on{outline:3px solid var(--clay);outline-offset:3px;border-radius:var(--r2);position:relative;}
-.field.focus-on::before{content:"📍 你点击的板块";position:absolute;top:-13px;left:50%;transform:translateX(-50%);background:var(--clay);color:#fff;font-size:11px;padding:2px 12px;border-radius:8px;letter-spacing:1px;z-index:2;}
+/* 速记按钮 */
+.quick-add{display:block;width:100%;margin:0 0 14px;padding:14px;border:1.5px dashed var(--clay);border-radius:var(--r2);background:linear-gradient(135deg,#faf5ef,#f5ede0);color:var(--clay);font-family:var(--serif);font-weight:600;font-size:15px;cursor:pointer;transition:.15s;letter-spacing:1px;}
+.quick-add:hover{background:var(--clay);color:#fff;border-style:solid;}
 
 
 
