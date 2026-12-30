@@ -141,8 +141,8 @@ function ghHeaders(){ return { Authorization:'token '+SET.sync.token, Accept:'ap
 
 async function remoteGet(){
   const {owner,repo,branch,path}=SET.sync;
-  const url=`${GH}/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}?ref=${encodeURIComponent(branch)}`;
-  const r=await fetch(url,{headers:ghHeaders()});
+  const url=`${GH}/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}?ref=${encodeURIComponent(branch)}&_t=${Date.now()}`;
+  const r=await fetch(url,{headers:ghHeaders(),cache:'no-store'});
   if(r.status===404) return {data:null,sha:null};
   if(!r.ok) throw new Error('拉取失败 '+r.status);
   const j=await r.json(); return {data:JSON.parse(b64dec(j.content.replace(/\n/g,''))), sha:j.sha};
