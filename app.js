@@ -859,8 +859,12 @@ function parseSmart(text){
   if(compact){ r.diet.breakfast=compact[1]; r.diet.lunch=compact[2]; r.diet.dinner=compact[3]; used.push(compact[0]); }
 
   // --- 饮水 ---
-  let water=t.match(/(?:喝|饮水|喝水|饮水量)[^0-9]*?(\d+)\s*杯/) || t.match(/(\d+)\s*杯水/) || t.match(/(\d+)\s*杯.*水/);
-  if(water){ r.diet.water=+water[1]; used.push(water[0]); }
+  const _cnw={'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
+  const _wn=s=> /^\d/.test(s) ? +s : (_cnw[s]||0);
+  const _wnum='(\\d+|[一两二三四五六七八九十])';
+  let water=t.match(new RegExp('(?:喝|饮水|喝水|饮水量)[^0-9一两二三四五六七八九十]*?'+_wnum+'\\s*杯(?!\\s*(?:酒|啤))'))
+         || t.match(new RegExp(_wnum+'\\s*杯\\s*水'));
+  if(water){ r.diet.water=_wn(water[1]); used.push(water[0]); }
 
   // --- 喝酒 ---
   const dk=parseDrink(t);
