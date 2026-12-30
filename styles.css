@@ -384,6 +384,20 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 .wk-row span{font-size:13px;color:var(--muted);}
 .wk-row b{font-family:var(--display);font-size:16px;color:var(--clay);font-weight:600;}
 
+/* 黄历卡片 */
+.almanac{padding:14px;margin-bottom:14px;}
+.alm-head{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:10px;border-bottom:1px solid var(--border);}
+.alm-lunar{font-family:var(--serif);font-size:20px;font-weight:700;color:var(--ink);}
+.alm-gz{font-size:12px;color:var(--muted);font-family:var(--sans);}
+.alm-yj{display:flex;gap:16px;margin-top:10px;}
+.alm-yi,.alm-ji{flex:1;display:flex;align-items:flex-start;gap:6px;flex-wrap:wrap;}
+.yj-l{font-family:var(--serif);font-size:18px;font-weight:700;color:var(--clay);min-width:18px;}
+.alm-ji .yj-l{color:#888;}
+.yj-tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;margin:1px;}
+.yj-tag.yi{background:#f0ede2;color:var(--clay);}
+.yj-tag.ji{background:#efe8e8;color:#999;}
+.alm-quote{margin-top:10px;padding-top:8px;border-top:1px dashed var(--border);font-family:var(--serif);font-size:13px;color:var(--ink2);text-align:center;line-height:1.6;}
+
 
 
 .note-empty{text-align:center;color:var(--muted);padding:40px 0;font-family:var(--serif);font-style:italic;}
