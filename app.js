@@ -344,11 +344,12 @@ function drinkVoice(mode, date){
   DRINK_REC=rec; DRINK_BTN=btn;
   if(btn){ btn.classList.add('rec'); btn.dataset.old=btn.innerHTML; btn.innerHTML='<span class="mic-i">■</span> 在听…'; }
   if(tip) tip.textContent='🎤 请说：喝了半斤 / 八两白酒 / 一斤半 …';
-  let finalTxt='';
+  let finalTxt='', lastHeard='';
   rec.onresult=(ev)=>{
     let it='';
     for(let i=ev.resultIndex;i<ev.results.length;i++){ const t=ev.results[i][0].transcript; if(ev.results[i].isFinal) finalTxt+=t; else it+=t; }
-    if(tip) tip.textContent='🎤 '+(finalTxt+it).trim();
+    lastHeard=(finalTxt+it).trim();
+    if(tip) tip.textContent='🎤 '+lastHeard;
   };
   rec.onerror=(ev)=>{
     if(tip) tip.textContent='语音出错：'+(ev.error||'未知')+(ev.error==='not-allowed'?'（请在系统/浏览器里允许麦克风）':'');
@@ -356,14 +357,36 @@ function drinkVoice(mode, date){
   rec.onend=async ()=>{
     DRINK_REC=null;
     if(btn){ btn.classList.remove('rec'); btn.innerHTML=btn.dataset.old||btn.innerHTML; }
-    const said=finalTxt.trim();
+    const said=finalTxt.trim() || lastHeard;          // 有些手机只给 interim 没给 final，用最后听到的兜底
     if(said) await applyDrinkVoice(said, mode, date, tip);
-    else if(tip && /请说/.test(tip.textContent||'')) tip.textContent='没听到声音，再说一次';
+    else if(tip) tip.textContent='没听到，再说一次（例如：喝了半斤）';
   };
   try{ rec.start(); }catch(e){ if(tip) tip.textContent='启动语音失败：'+(e.message||e); DRINK_REC=null; }
 }
+async function saveDrinkValue(date, liang, note, addOn){
+  const prev=await dbGet(date);
+  const e=prev?JSON.parse(JSON.stringify(prev)):blankEntry(date);
+  if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
+  const cur=drinkVal(e);
+  const val=liang===0?0:r1(liang+(addOn?cur:0));
+  const oldNote=(e.drink&&e.drink.note)||'';
+  const keepNote=(oldNote==='没喝'&&val>0)?'':oldNote;            // 喝上了就别留着“没喝”
+  e.drink={ liang: val, note: note||keepNote };
+  e.updatedAt=Date.now(); e._ts.life=Date.now();
+  if(hasContent(e)) await dbPut(e); else await dbDel(date);
+  pushNow(); refreshCurrent();
+  return val;
+}
+window.saveDrinkValue=saveDrinkValue;
 async function applyDrinkVoice(said, mode, date, tip){
-  const dk=parseDrink(said);
+  let dk=parseDrink(said);
+  if(!dk){                                   // 语音只蹦出「一斤半」「八两」这种，没有“喝/酒”字样
+    const lv=drinkInputToLiang(said);
+    if(isFinite(lv)){
+      const m=String(said).match(/半斤|没喝|(\d+(?:\.\d+)?|[一两二三四五六七八九十])\s*[斤两](半)?/);
+      dk={ liang: lv, hit: m?m[0]:'' };
+    }
+  }
   if(!dk || dk.liang==null){
     const msg='没听出几两（听到：'+said+'），试试说「喝了半斤」「八两白酒」';
     if(tip) tip.textContent=msg;
@@ -376,28 +399,23 @@ async function applyDrinkVoice(said, mode, date, tip){
   const addOn=/(又|再|还|加了)/.test(said);
   const txt=dk.liang? (dk.liang+' 两') : '没喝';
   if(mode==='modal'){
+    const dt=date || EDIT_DATE || STATE.date;
     const inp=document.getElementById('drinkL'); if(inp) inp.value=dk.liang;
     const nEl=document.getElementById('drinkNote');
     if(nEl){
       if(dk.liang>0 && nEl.value.trim()==='没喝') nEl.value='';       // 之前记的“没喝”清掉
       if(note) nEl.value=(nEl.value?nEl.value+' ':'')+note;
     }
-    if(tip) tip.textContent='听成：'+txt+(note?' · '+note:'')+'（记得点保存）';
+    const val=await saveDrinkValue(dt, dk.liang, note, addOn);        // 说完就记上，不依赖点保存
+    if(tip) tip.textContent='已记：'+txt+(note?' · '+note:'')+'（点保存可继续改备注）';
+    toast(val?`已记：${val} 两${liangNote(val)}`:'已记：没喝','ok');
     return;
   }
-  const prev=await dbGet(date);
-  const e=prev?JSON.parse(JSON.stringify(prev)):blankEntry(date);
-  if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
-  const cur=drinkVal(e);
-  const liang=dk.liang===0?0:r1(dk.liang+(addOn?cur:0));
-  const oldNote=(e.drink&&e.drink.note)||'';
-  const keepNote=(oldNote==='没喝'&&liang>0)?'':oldNote;             // 喝上了就别留着“没喝”
-  e.drink={ liang, note: note||keepNote };
-  e.updatedAt=Date.now(); e._ts.life=Date.now();
-  if(hasContent(e)) await dbPut(e); else await dbDel(date);
-  if(tip) tip.textContent='已记：'+txt+(addOn&&cur?`（在 ${cur} 两上加的）`:'')+(note?' · '+note:'');
+  const dt=date || STATE.date;
+  const before=drinkVal(await dbGet(dt) || {});
+  const liang=await saveDrinkValue(dt, dk.liang, note, addOn);
+  if(tip) tip.textContent='已记：'+txt+(addOn&&before?`（在 ${before} 两上加的）`:'')+(note?' · '+note:'');
   toast(liang?`已记：${liang} 两${liangNote(liang)}`:'已记：没喝','ok');
-  pushNow(); refreshCurrent();
 }
 window.drinkVoice=drinkVoice; window.applyDrinkVoice=applyDrinkVoice;
 function setDrinkVal(v){ const el=document.getElementById('drinkL'); if(el){ el.value=v; el.focus(); drinkInputHint(); } }
