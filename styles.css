@@ -352,6 +352,22 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 .yj-tag.yi{background:#f0ede2;color:var(--clay);}
 .yj-tag.ji{background:#efe8e8;color:#999;}
 .alm-quote{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);font-family:var(--serif);font-size:13px;color:var(--ink2);text-align:center;line-height:1.6;}
+.alm-term{font-size:13px;color:var(--sage);font-family:var(--serif);margin-top:6px;padding:4px 0;}
+.alm-term b{color:var(--clay);}
+
+/* 往年今日 */
+.onthisday{margin-top:14px;}
+.otd-row{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px dashed var(--line);cursor:pointer;transition:.15s;}
+.otd-row:hover{background:var(--bg2);border-radius:8px;}
+.otd-row:last-child{border-bottom:none;}
+.otd-yr{font-family:var(--display);font-weight:600;font-size:14px;color:var(--clay);min-width:56px;}
+.otd-mood{font-size:18px;}
+.otd-snip{font-size:13px;color:var(--ink2);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* 生活洞察 */
+.insight{margin-top:14px;}
+.insight-row{font-size:13.5px;color:var(--ink2);line-height:1.8;padding:4px 0;}
+.insight-row b{color:var(--clay);font-family:var(--display);}
 
 .note-empty{text-align:center;color:var(--muted);padding:40px 0;font-family:var(--serif);font-style:italic;}
 
