@@ -264,7 +264,7 @@ async function renderToday(){
 /* ----- 喝酒：按天记「两」，可汇总 ----- */
 const DRINK_STEP=[1,2,5];           // 快捷加：1两 / 2两 / 5两（半斤）
 const LIANG_JIN=10;                  // 1 斤 = 10 两
-function drinkVal(e){ return +(e?.drink?.liang||0) || 0; }
+function drinkVal(e){ const d=(e&&e.drink)||{}; return +(d.liang ?? d.n ?? 0) || 0; }  // 兼容早期存成 {n} 的老记录
 function r1(v){ return Math.round(v*10)/10; }
 function drinkSumIn(all, from, to){
   let n=0;
