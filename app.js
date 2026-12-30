@@ -55,7 +55,7 @@ async function sha256(s){ const buf=await crypto.subtle.digest('SHA-256', new Te
 
 /* ---------- 跨视图状态 ---------- */
 const STATE={ view:'today', date:todayYMD(), histYear:new Date().getFullYear(), histMonth:new Date().getMonth(),
-  stat:{ period:'week', off:0 } };
+  stat:{ period:'week', off:0 }, histSearch:'' };
 let lastSha=null;
 
 /* ===========================================================
@@ -152,6 +152,7 @@ function headerDate(dateStr){
 async function renderToday(){
   const root=$('#view-today'); const date=STATE.date;
   const e=await dbGet(date) || blankEntry(date);
+  const all=await dbAllMap();
   const h=headerDate(date);
   root.innerHTML=`
     <div class="hero">
@@ -169,9 +170,29 @@ async function renderToday(){
     <button class="quick-add" onclick="openEditor('${date}','smart')">✨ 速记 — 说一段话，自动填写各项</button>
     <div class="tracks">
       ${moodTile(e)} ${workTile(e)} ${exTile(e)} ${lifeTile(e)}
-    </div>`;
+    </div>
+    ${await todayFooter(all)}
+  `;
 }
 function navDay(n){ STATE.date=addDays(STATE.date,n); renderToday(); }
+
+async function todayFooter(all){
+  const logged=Object.values(all).filter(hasContent).length;
+  const streak=computeStreak(all);
+  // 下一个节日
+  const now=new Date(); const y=now.getFullYear();
+  let nextHol=null, nextDays=999;
+  for(let dy=0;dy<=60;dy++){
+    const dt=new Date(now); dt.setDate(dt.getDate()+dy);
+    const h=holidayFor(dt.getMonth()+1, dt.getDate());
+    if(h){ nextHol=h; nextDays=dy; break; }
+  }
+  return `<div class="today-foot">
+    <div class="ff-item"><span class="ff-n">${streak}</span><span class="ff-l">连续记录</span></div>
+    <div class="ff-item"><span class="ff-n">${logged}</span><span class="ff-l">总记录天</span></div>
+    ${nextHol?`<div class="ff-item"><span class="ff-n">${nextDays===0?'今天':nextDays+'天'}</span><span class="ff-l">${nextHol}</span></div>`:''}
+  </div>`;
+}
 
 function blankEntry(date){ return { date, updatedAt:0, mood:{v:null,note:''}, sleep:{h:null,q:null}, work:{hours:null,tasks:[],summary:''}, exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, weight:null, note:'', tags:[] }; }
 function hasContent(e){ return (e.mood&&(e.mood.v!=null||e.mood.note))||(e.sleep&&(e.sleep.h!=null||e.sleep.q))||(e.work&&(e.work.hours||e.work.summary||e.work.tasks.length))||e.exercise.length||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))||e.weight||e.note||(e.photos&&e.photos.length); }
@@ -227,6 +248,7 @@ async function openEditor(date, track){
   EDITOR_EX = JSON.parse(JSON.stringify(e.exercise||[]));
   EDITOR_PHOTOS = JSON.parse(JSON.stringify(e.photos||[]));
   $('#modalTitle').textContent = date+' · '+TRACK_NAMES[EDITOR_TRACK];
+  $('#modalDelete').textContent = EDITOR_TRACK==='smart' ? '删除当日' : '清除此模块';
   $('#modalBody').innerHTML = editorHtml(e, EDITOR_TRACK);
   $('#modal').hidden=false; document.body.style.overflow='hidden';
   // 按需初始化控件
@@ -237,6 +259,7 @@ async function openEditor(date, track){
 }
 function closeEditor(){ if(MIC_REC){ try{MIC_REC.stop();}catch(e){} } $('#modal').hidden=true; document.body.style.overflow=''; }
 window.openEditor=openEditor; window.closeEditor=closeEditor;
+window.dbPut=dbPut; window.dbGet=dbGet; window.dbDel=dbDel;
 
 function editorHtml(e, track){
   const m=e.mood||{}, s=e.sleep||{}, w=e.work||{}, d=e.diet||{}, photos=e.photos||[];
@@ -607,7 +630,19 @@ async function saveEditor(){
   closeEditor(); pushNow(); refreshCurrent();
 }
 async function deleteEditor(){
-  if(!EDIT_DATE) return; await dbDel(EDIT_DATE); toast('已删除当日','ok'); closeEditor(); pushNow(); refreshCurrent();
+  if(!EDIT_DATE) return;
+  const track=EDITOR_TRACK;
+  if(track==='smart'){ await dbDel(EDIT_DATE); toast('已删除当日','ok'); closeEditor(); pushNow(); refreshCurrent(); return; }
+  const e=await dbGet(EDIT_DATE);
+  if(!e){ toast('当日无内容','err'); closeEditor(); return; }
+  if(track==='mood'){ e.mood={v:null,note:''}; e.note=''; e.photos=undefined; }
+  if(track==='work'){ e.work={hours:null,tasks:[],summary:''}; }
+  if(track==='exercise'){ e.exercise=[]; }
+  if(track==='life'){ e.sleep={h:null,q:null}; e.diet={breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}; e.weight=null; }
+  e.updatedAt=Date.now();
+  if(hasContent(e)){ await dbPut(e); toast(`已清除${TRACK_NAMES[track]}内容`,'ok'); }
+  else { await dbDel(EDIT_DATE); toast('当日已无内容，记录已清空','ok'); }
+  closeEditor(); pushNow(); refreshCurrent();
 }
 
 /* ===========================================================
@@ -634,6 +669,9 @@ async function renderHistory(){
       <h3>${ymLabel}</h3>
       <div class="cal-nav"><button onclick="histShift(1)">›</button> <button onclick="histToday()" title="今天" style="font-size:14px">●</button></div>
     </div>
+    <div class="search-bar"><input type="text" id="histSearch" placeholder="🔍 搜索笔记、工作、运动、饮食…" value="${esc(STATE.histSearch||'')}" oninput="doHistSearch(this.value)"></div>
+    <div id="searchResults"></div>
+    <div id="calContent">
     <div class="card" style="padding:14px">
       <div class="cal-grid">${['一','二','三','四','五','六','日'].map(w=>`<div class="cal-dow">${w}</div>`).join('')}${cells}</div>
     </div>
@@ -642,11 +680,34 @@ async function renderHistory(){
       <div class="section-title">${y} 年记录热力</div>
       <div class="year-heat" id="yearHeat"></div>
       <div class="legend" style="margin-top:10px"><i class="loc" style="background:var(--bg2)"></i>无 <i class="loc" style="background:#e9d9c8"></i>少 <i class="loc" style="background:#d2875a"></i>中 <i class="loc" style="background:var(--clay)"></i>多</div>
+    </div>
     </div>`;
   const box=$('#yearHeat'); if(box) box.innerHTML=yearHeatHtml(y, all);
+  if(STATE.histSearch) doHistSearch(STATE.histSearch, all);
 }
 function histShift(n){ let m=STATE.histMonth+n, y=STATE.histYear; if(m<0){m=11;y--;} if(m>11){m=0;y++;} STATE.histMonth=m; STATE.histYear=y; renderHistory(); }
 function histToday(){ const d=new Date(); STATE.histYear=d.getFullYear(); STATE.histMonth=d.getMonth(); renderHistory(); }
+async function doHistSearch(q, allMap){
+  STATE.histSearch=q;
+  const box=$('#searchResults'); const cal=$('#calContent');
+  if(!q||!q.trim()){ if(box) box.innerHTML=''; if(cal) cal.style.display=''; return; }
+  if(!allMap) allMap=await dbAllMap();
+  const ql=q.trim().toLowerCase();
+  const hits=[];
+  for(const [ds,e] of Object.entries(allMap)){
+    if(!hasContent(e)) continue;
+    const fields=[e.mood?.note, e.note, e.work?.summary, ...(e.work?.tasks||[]), ...(e.exercise||[]).map(x=>x.type+' '+(x.note||'')), e.diet?.note, e.diet?.breakfast, e.diet?.lunch, e.diet?.dinner].filter(Boolean);
+    const text=fields.join(' ').toLowerCase();
+    if(text.includes(ql)){
+      let snippet=fields.find(f=>f.toLowerCase().includes(ql))||'';
+      if(snippet.length>50) snippet=snippet.slice(0,50)+'…';
+      hits.push({ds, snippet});
+    }
+  }
+  hits.sort((a,b)=>a.ds<b.ds?1:-1);
+  if(cal) cal.style.display='none';
+  if(box) box.innerHTML=hits.length?`<div class="card"><div class="section-title">搜索结果（${hits.length}条）</div><div class="search-list">${hits.map(h=>`<div class="search-item" onclick="openEditor('${h.ds}')"><span class="search-date">${h.ds}</span><span class="search-snippet">${esc(h.snippet)}</span></div>`).join('')}</div></div>`:'<div class="card"><div class="section-title">未找到匹配记录</div></div>';
+}
 function yearHeatHtml(y, all){
   const start=new Date(y,0,1); const dowS=start.getDay()===0?6:start.getDay()-1;
   const real=[];
@@ -947,6 +1008,10 @@ async function startApp(){
   setView('today'); setSyncDot('off');
   if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
   if(syncConfigured()){ doSync({toast:false}).then(()=>{ if(STATE.view==='today') renderToday(); }); }
+  // 页面可见时自动同步（从其他标签切回来时拉取最新）
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden && syncConfigured() && !syncBusy) doSync({toast:true}).then(()=>{ if(STATE.view==='today') renderToday(); }); });
+  // 定时同步：每3分钟自动拉取一次
+  setInterval(()=>{ if(!document.hidden && syncConfigured() && !syncBusy) doSync({toast:false}).then(()=>{ if(STATE.view==='today') renderToday(); }); }, 180000);
 }
 let _unlocked=false;
 /* 访问密码锁 */
