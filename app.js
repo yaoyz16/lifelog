@@ -19,8 +19,15 @@ const esc = s => (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 const avg = a => a.length ? a.reduce((x,y)=>x+(+y||0),0)/a.length : null;
 const cnNum = n => '零一二三四五六七八九十'.split('')[n] || n;
 const MOOD = [['😔','1','失落'],['😕','2','低落'],['😐','3','平静'],['🙂','4','不错'],['😄','5','愉悦']];
-const EX_TYPES = ['跑步','快走','骑行','游泳','力量','球类','瑜伽','徒步','健身操','其他'];
+const EX_TYPES = ['跑步','快走','骑行','游泳','力量','羽毛球','篮球','足球','瑜伽','徒步','健身操','其他'];
 const MOOD_COLOR = {1:'#9a8d78',2:'#c2a07a',3:'#d2c5a8',4:'#e0a93b',5:'#c2553b'};
+// 公历节日
+const HOLIDAYS = {
+  '01-01':'元旦','02-14':'情人节','03-08':'妇女节','03-12':'植树节','04-01':'愚人节','05-01':'劳动节','05-04':'青年节',
+  '06-01':'儿童节','07-01':'建党节','08-01':'建军节','09-10':'教师节','10-01':'国庆节','11-11':'光棍节','12-25':'圣诞节',
+  '12-30':'跨年前夕','12-31':'跨年'
+};
+function holidayFor(month, day){ return HOLIDAYS[`${pad2(month)}-${pad2(day)}`] || null; }
 
 /* ---------- IndexedDB ---------- */
 let DB=null;
@@ -614,8 +621,12 @@ async function renderHistory(){
   let cells='';
   for(let i=0;i<dow;i++) cells+='<div class="cal-cell empty"></div>';
   for(let d=1;d<=lastD;d++){ const ds=`${y}-${pad2(m+1)}-${pad2(d)}`; const e=all[ds]; const me=MOOD.find(o=>o[1]==''+(e?.mood?.v));
-    cells+=`<div class="cal-cell ${ds===todayYMD()?'today':''} ${e&&hasContent(e)?'has':''}" onclick="openEditor('${ds}')">
-      <span class="mood-e">${me?me[0]:''}</span><span class="dnum">${d}</span>${e&&hasContent(e)?'<span class="fill-dot"></span>':''}</div>`; }
+    const hol=holidayFor(m+1,d);
+    cells+=`<div class="cal-cell ${ds===todayYMD()?'today':''} ${e&&hasContent(e)?'has':''} ${hol?'is-hol':''}" onclick="openEditor('${ds}')" ${hol?`title="${hol}"`:''}>
+      ${hol?`<span class="cal-hol">${hol}</span>`:''}<span class="mood-e">${me?me[0]:''}</span><span class="dnum">${d}</span>${e&&hasContent(e)?'<span class="fill-dot"></span>':''}</div>`; }
+  // 本月节日列表
+  let holList='';
+  for(let d=1;d<=lastD;d++){ const h=holidayFor(m+1,d); if(h){ const ds=`${y}-${pad2(m+1)}-${pad2(d)}`; const wk=['日','一','二','三','四','五','六'][new Date(y,m,d).getDay()]; holList+=`<div class="hol-item ${ds===todayYMD()?'today':''}"><span class="hol-date">${pad2(m+1)}/${pad2(d)} 周${wk}</span><span class="hol-name">${h}</span></div>`; } }
   const ymLabel=`${y}年 ${m+1}月`;
   root.innerHTML=`
     <div class="cal-head">
@@ -626,6 +637,7 @@ async function renderHistory(){
     <div class="card" style="padding:14px">
       <div class="cal-grid">${['一','二','三','四','五','六','日'].map(w=>`<div class="cal-dow">${w}</div>`).join('')}${cells}</div>
     </div>
+    ${holList?`<div class="card" style="margin-top:14px"><div class="section-title">📅 本月节日</div><div class="hol-list">${holList}</div></div>`:''}
     <div class="card" style="margin-top:14px">
       <div class="section-title">${y} 年记录热力</div>
       <div class="year-heat" id="yearHeat"></div>
