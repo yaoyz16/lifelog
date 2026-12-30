@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>生活志 · LifeLog</title>
+<meta name="description" content="记录每一天的生活——工作、运动、饮食、睡眠、心情，跨设备同步，按周月季年统计。">
+<meta name="theme-color" content="#e9e2d2">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&display=swap" rel="stylesheet">
+</head>
+<body class="theme-light">
+<!-- paper grain overlay -->
+<div class="grain" aria-hidden="true"></div>
+
+<header class="appbar">
+  <div class="appbar-inner">
+    <div class="brand">
+      <span class="brand-mark">志</span>
+      <div class="brand-text">
+        <h1 class="brand-title">生活志</h1>
+        <span class="brand-sub" id="todayLabel">—</span>
+      </div>
+    </div>
+    <div class="appbar-right">
+      <button class="icon-btn" id="syncBtn" title="同步"><span id="syncDot" class="sync-dot off">●</span></button>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-view="today"><span class="tab-glyph">今</span><span class="tab-label">今日</span></button>
+    <button class="tab" data-view="history"><span class="tab-glyph">历</span><span class="tab-label">历程</span></button>
+    <button class="tab" data-view="stats"><span class="tab-glyph">览</span><span class="tab-label">览胜</span></button>
+    <button class="tab" data-view="settings"><span class="tab-glyph">设</span><span class="tab-label">设置</span></button>
+  </nav>
+</header>
+
+<main id="main" class="main">
+  <section id="view-today" class="view active"></section>
+  <section id="view-history" class="view"></section>
+  <section id="view-stats" class="view"></section>
+  <section id="view-settings" class="view"></section>
+</main>
+
+<!-- modal: day editor -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <button class="icon-btn" data-close aria-label="关闭">✕</button>
+      <div class="modal-title" id="modalTitle">编辑</div>
+      <button class="icon-btn" id="modalPrev" aria-label="前一天">‹</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="modalDelete">删除当日</button>
+      <button class="btn primary" id="modalSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toasts" aria-live="polite"></div>
+
+<footer class="foot">生活志 · 你的私人编年体 · 数据存于本地与你的私有仓库</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
