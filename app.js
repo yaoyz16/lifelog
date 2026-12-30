@@ -143,6 +143,16 @@ async function remotePut(jsonStr, sha){
 }
 
 let syncBusy=false, pendingPush=false;
+async function mergeAll(local, remote){
+  const merged={}, st={pulled:false,needPush:false};
+  for(const date of new Set([...Object.keys(local),...Object.keys(remote)])){
+    const loc=local[date], rem=remote[date];
+    if(loc&&rem){ const m=mergeEntries(loc,rem); merged[date]=m; if(m._changed){st.pulled=true;st.needPush=true;await dbPut(m);} }
+    else if(rem){ merged[date]=rem; st.pulled=true; await dbPut(rem); }
+    else { merged[date]=loc; st.needPush=true; }
+  }
+  return {merged,...st};
+}
 async function doSync(opts={}){
   if(!syncConfigured()){ setSyncDot('off'); return; }
   if(syncBusy){ if(opts.forcePush) pendingPush=true; return; }
@@ -151,31 +161,15 @@ async function doSync(opts={}){
     const local=await dbAllMap();
     const {data,sha}=await remoteGet();
     lastSha=sha;
-    const remoteMap=(data&&data.entries)||{};
-    let pulled=false, needPush=false;
-    const merged={};
-    const allDates=new Set([...Object.keys(local), ...Object.keys(remoteMap)]);
-    for(const date of allDates){
-      const loc=local[date], rem=remoteMap[date];
-      if(loc&&rem){
-        const m=mergeEntries(loc,rem);
-        merged[date]=m;
-        if(m._changed){ pulled=true; needPush=true; await dbPut(m); }
-      } else if(rem){ merged[date]=rem; pulled=true; await dbPut(rem); }
-      else { merged[date]=loc; needPush=true; }
-    }
+    const {merged,pulled,needPush}=await mergeAll(local, (data&&data.entries)||{});
     if((opts.forcePush || needPush || pendingPush) && Object.keys(merged).length){
       pendingPush=false;
-      const payload={ version:1, app:'lifelog', exportedAt:new Date().toISOString(), entries:merged };
+      const payload={version:1,app:'lifelog',exportedAt:new Date().toISOString(),entries:merged};
       let ok=await remotePut(JSON.stringify(payload), lastSha);
       if(ok===false){
         const r2=await remoteGet(); lastSha=r2.sha;
-        const rem2=(r2.data&&r2.data.entries)||{}; const loc2=await dbAllMap();
-        const all2=new Set([...Object.keys(loc2), ...Object.keys(rem2)]); const merged2={};
-        for(const date of all2){ const l2=loc2[date], r=rem2[date];
-          if(l2&&r){ const m=mergeEntries(l2,r); merged2[date]=m; if(m._changed) await dbPut(m); }
-          else if(r){ merged2[date]=r; await dbPut(r); } else merged2[date]=l2; }
-        await remotePut(JSON.stringify({version:1,app:'lifelog',exportedAt:new Date().toISOString(),entries:merged2}), lastSha);
+        const {merged:m2}=await mergeAll(await dbAllMap(), (r2.data&&r2.data.entries)||{});
+        await remotePut(JSON.stringify({version:1,app:'lifelog',exportedAt:new Date().toISOString(),entries:m2}), lastSha);
       }
     }
     setSyncDot('ok'); $('#syncBtn').title='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
@@ -184,7 +178,7 @@ async function doSync(opts={}){
     if(opts.toast!==false) toast('同步失败：'+e.message,'err');
   } finally {
     syncBusy=false;
-    if(pendingPush){ setTimeout(()=>doSync({forcePush:true,toast:false}), 500); }
+    if(pendingPush) setTimeout(()=>doSync({forcePush:true,toast:false}),500);
   }
 }
 async function pushNow(){ return doSync({forcePush:true, toast:false}); }
@@ -233,11 +227,16 @@ async function renderToday(){
     </div>
     ${almanacHtml(date)}
     <button class="quick-add" onclick="openEditor('${date}','smart')">✨ 速记 — 说一段话，自动填写各项</button>
+    ${compBar(e)}
     <div class="tracks">
       ${moodTile(e)} ${workTile(e)} ${exTile(e)} ${lifeTile(e)}
     </div>
     ${await todayFooter(all)}
   `;
+}
+function compBar(e){
+  const filled=[e.mood&&(e.mood.v!=null||e.mood.note)||e.note||e.photos?.length, e.work&&(e.work.hours||e.work.summary||e.work.tasks.length), e.exercise.length, (e.sleep&&(e.sleep.h!=null||e.sleep.q))||e.weight||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))].filter(Boolean).length;
+  return `<div class="comp-bar"><span class="comp-label">今日记录</span><span class="comp-dots">${[0,1,2,3].map(i=>`<span class="comp-dot ${i<filled?'on':''}"></span>`).join('')}</span><span class="comp-count">${filled}/4</span></div>`;
 }
 function navDay(n){ const nd=addDays(STATE.date,n); if(nd>todayYMD()) return; STATE.date=nd; renderToday(); }
 function goToday(){ STATE.date=todayYMD(); renderToday(); }
@@ -331,7 +330,6 @@ function lifeTile(e){
   if(e.weight) parts.push(`<span class="quant">${e.weight}</span>kg`);
   return tile('t-life','居','起居', parts.length?parts.join(' · '):empt('睡眠·饮食·体重'),'life');
 }
-function escapeBr(s){ return s.replace(/\n/g,'<br>'); }
 function empt(t){ return `<span class="track-empty">${t}</span>`; }
 function tile(cls,ico,name,body,track){ return `<div class="track ${cls}" onclick="openEditor('${STATE.date}','${track}')">
    <div class="track-head"><div class="track-ico">${ico}</div><div class="track-name">${name}</div></div>
@@ -458,9 +456,9 @@ function editorHtml(e, track){
 function micBar(targetId){
   const ua=navigator.userAgent;
   // 已知不支持 webkitSpeechRecognition 的国产浏览器，直接引导用输入法语音
-  const blocked=/HuaweiBrowser|Quark|UBrowser|MQQBrowser|QQBrowser|MetaSr|LBBROWSER|baiduboxapp|micromessenger/i.test(ua);
+  const blocked=/HuaweiBrowser|Quark|UBrowser|MQQBrowser|QQBrowser|MetaSr|LBBROWSER|baiduboxapp|micromessenger/i.test(ua)
+    || !('webkitSpeechRecognition' in window || 'SpeechRecognition' in window);
   if(blocked) return `<div class="mic-bar"><span class="mic-hint">🎤 点输入框后用输入法的语音输入即可说话</span></div>`;
-  if(!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) return '<div class="mic-bar"><span class="mic-hint">🎤 点输入框后用输入法的语音输入即可说话</span></div>';
   return `<div class="mic-bar"><button type="button" class="mic-btn" data-mic="${targetId}"><span class="mic-i">🎤</span> 语音</button>
     <span class="mic-hint" data-hint="${targetId}">点一下说话，自动转文字追加</span></div>
     <div class="mic-trans" data-trans="${targetId}"></div>`;
@@ -877,6 +875,7 @@ async function renderStats(){
   const streak=computeStreak(all);
   const buckets=bucketize(inRange, R);
   const moodDist=[1,2,3,4,5].map(v=>inRange.filter(e=>e.mood?.v===v).length);
+  const sleepQDist=[1,2,3,4,5].map(v=>inRange.filter(e=>e.sleep?.q===v).length);
   const exByType={}; inRange.forEach(e=>(e.exercise||[]).forEach(x=>exByType[x.type]=(exByType[x.type]||0)+(+x.min||0)));
   const moodAvgStr = moodAvg!=null ? (MOOD[Math.round(moodAvg)-1]?.[0]||'')+' '+moodAvg.toFixed(1) : '—';
 
@@ -920,6 +919,7 @@ async function renderStats(){
       <div class="section-title">心情分布</div>
       <div class="chart">${moodBars(moodDist)}</div>
     </div>
+    ${sleepQDist.some(v=>v)?`<div class="card"><div class="section-title">睡眠质量分布</div><div class="chart">${barChart(['差','中','良','好','优'].map((l,i)=>({l,v:sleepQDist[i]})))}</div></div>`:''}
     ${weightVals.length>=2?`<div class="card"><div class="section-title">体重变化</div><div class="chart">${lineChart(weightVals.map(v=>({l:v.d.slice(5),v:v.w})), '#5b7a83','kg')}</div>
       <div class="small muted" style="margin-top:6px">${weightVals[0].w} → ${weightVals.at(-1).w} kg （${(weightVals.at(-1).w-weightVals[0].w>=0?'+':'')+(weightVals.at(-1).w-weightVals[0].w).toFixed(1)}）</div></div>`:''}
   `;
@@ -939,21 +939,20 @@ function bucketize(inRange, R){
   if(R.type==='day'){
     let d=new Date(R.start);
     while(d<=R.end){ const ds=ymd(d); const day=inRange.filter(e=>e.date===ds);
-      buckets.push({label:'日'+'一二三四五六日'[d.getDay()], work:sum(day,'work'), mood:avgMood(day), ex:sumEx(day), date:ds}); d=addDaysD(d,1); }
+      buckets.push({label:'日'+'一二三四五六日'[d.getDay()], work:day.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(day), ex:sumEx(day), date:ds}); d=addDaysD(d,1); }
   } else if(R.type==='week'){
     let d=new Date(R.start);
     while(d<=R.end){ const we=addDaysD(d,6); const wk=inRange.filter(e=>{const x=parseYMD(e.date);return x>=d&&x<=we;});
       const jan1=new Date(d.getFullYear(),0,1);
       const wn=Math.ceil(((d-jan1)/86400000)+jan1.getDay()/7+1);
-      buckets.push({label:`W${wn}`, work:sum(wk,'work'), mood:avgMood(wk), ex:sumEx(wk)}); d=addDaysD(d,7); }
+      buckets.push({label:`W${wn}`, work:wk.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(wk), ex:sumEx(wk)}); d=addDaysD(d,7); }
   } else {
     let d=new Date(R.start);
     while(d<=R.end){ const me=new Date(d.getFullYear(),d.getMonth()+1,0); const mo=inRange.filter(e=>{const x=parseYMD(e.date);return x>=d&&x<=me;});
-      buckets.push({label:`${d.getMonth()+1}月`, work:sum(mo,'work'), mood:avgMood(mo), ex:sumEx(mo)}); d=new Date(d.getFullYear(),d.getMonth()+1,1); }
+      buckets.push({label:`${d.getMonth()+1}月`, work:mo.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(mo), ex:sumEx(mo)}); d=new Date(d.getFullYear(),d.getMonth()+1,1); }
   }
   return buckets;
 }
-function sum(arr,key){ if(key==='work') return arr.reduce((s,e)=>s+(+e.work?.hours||0),0); return 0; }
 function sumEx(arr){ return arr.reduce((s,e)=>s+(e.exercise||[]).reduce((a,x)=>a+(+x.min||0),0),0); }
 function avgMood(arr){ return arr.length?avg(arr.map(e=>e.mood?.v).filter(v=>v!=null)):null; }
 
@@ -1116,7 +1115,6 @@ async function init(){
   loadSet(); document.body.className='theme-'+SET.theme;
   await openDB(); bind();
   if(SET.pass && !sessionStorage.getItem('lf_unlocked')){ showLock(); return; }  // 设了密码且本会话尚未解锁 → 锁屏
-  _unlocked=true;
   startApp();
 }
 async function startApp(){
@@ -1139,7 +1137,6 @@ async function startApp(){
 let _unlocked=false;
 /* 访问密码锁 */
 async function showLock(){
-  const appbar=$('#main')?.parentElement; // 就盖在 body 上
   let el=$('#lockScr');
   if(!el){ el=document.createElement('div'); el.id='lockScr'; el.className='lock-scr';
     el.innerHTML=`<div class="lock-card"><div class="lock-mark">志</div><div class="lock-title">生活志</div>
