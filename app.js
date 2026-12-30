@@ -206,9 +206,10 @@ async function openEditor(date, focus){
   $('#modal').hidden=false; document.body.style.overflow='hidden';
   renderMood(e.mood?.v ?? null); renderRate('sq', e.sleep?.q ?? null);
   renderExList();
+  $$('#modalBody .mic-btn').forEach(b=>b.addEventListener('click',()=>micToggle(b.dataset.mic)));
   if(focus){ setTimeout(()=>{ const el=$('#focus_'+focus); if(el){ el.scrollIntoView({block:'center'}); } },60); }
 }
-function closeEditor(){ $('#modal').hidden=true; document.body.style.overflow=''; }
+function closeEditor(){ if(MIC_REC){ try{MIC_REC.stop();}catch(e){} } $('#modal').hidden=true; document.body.style.overflow=''; }
 window.openEditor=openEditor; window.closeEditor=closeEditor;
 
 function editorHtml(e){
@@ -217,6 +218,7 @@ function editorHtml(e){
   <div class="field" id="focus_mood">
     <span class="label">心情</span>
     <div class="moods" id="moodRow"></div>
+    ${micBar('moodNote')}
     <textarea id="moodNote" style="margin-top:10px" placeholder="一句话心情…（选填）">${esc(m.note||'')}</textarea>
   </div>
   <div class="field" id="focus_sleep">
@@ -230,7 +232,8 @@ function editorHtml(e){
     <span class="label">工作</span>
     <div class="row" style="margin-bottom:8px"><div><input type="number" step="0.5" min="0" placeholder="工时（小时）" id="workH" value="${w.hours??''}"></div>
       <div><input type="text" placeholder="主要任务，逗号分隔（选填）" id="workT" value="${esc((w.tasks||[]).join(','))}"></div></div>
-    <textarea id="workSum" placeholder="工作摘要…（选填）">${esc(w.summary||'')}</textarea>
+    ${micBar('workSum')}
+    <textarea id="workSum" placeholder="工作摘要…（按🎤语音说）">${esc(w.summary||'')}</textarea>
   </div>
   <div class="field" id="focus_exercise">
     <span class="label">运动</span>
@@ -254,8 +257,64 @@ function editorHtml(e){
   </div>
   <div class="field" id="focus_note">
     <span class="label">自由笔记</span>
-    <textarea id="freeNote" placeholder="今天值得记住的…（选填）" style="min-height:90px">${esc(e.note||'')}</textarea>
+    ${micBar('freeNote')}
+    <textarea id="freeNote" placeholder="今天值得记住的…（按🎤语音说）" style="min-height:90px">${esc(e.note||'')}</textarea>
   </div>`;
+}
+/* 语音输入条：micBar(targetId) 返回按钮 HTML，点击 toggle 录音 */
+function micBar(targetId){
+  if(!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) return '';
+  return `<div class="mic-bar"><button type="button" class="mic-btn" data-mic="${targetId}"><span class="mic-i">🎤</span> 语音</button>
+    <span class="mic-hint" data-hint="${targetId}">点一下说话，自动转文字追加</span></div>
+    <div class="mic-trans" data-trans="${targetId}"></div>`;
+}
+/* 语音识别引擎 */
+function getRec(){
+  const C = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!C) return null;
+  const r = new C();
+  r.lang='zh-CN'; r.continuous=true; r.interimResults=true;
+  return r;
+}
+let MIC_REC=null, MIC_TARGET=null, MIC_FINAL='';
+function micToggle(targetId){
+  if(MIC_REC && MIC_TARGET===targetId){ // 停止
+    try{MIC_REC.stop();}catch(e){}
+    return;
+  }
+  if(MIC_REC){ try{MIC_REC.stop();}catch(e){} }
+  const rec=getRec(); if(!rec){ toast('当前浏览器不支持语音输入','err'); return; }
+  MIC_REC=rec; MIC_TARGET=targetId; MIC_FINAL='';
+  const btn=document.querySelector('.mic-btn[data-mic="'+targetId+'"]');
+  const hint=document.querySelector('.mic-hint[data-hint="'+targetId+'"]');
+  const trans=document.querySelector('.mic-trans[data-trans="'+targetId+'"]');
+  const field=document.getElementById(targetId);
+  if(field) MIC_FINAL=field.value;
+  if(btn) btn.classList.add('rec');
+  if(btn) btn.innerHTML='<span class="mic-i">■</span> 停止';
+  if(hint){ hint.textContent='正在聆听…'; hint.classList.add('live'); }
+  if(trans) trans.classList.add('show');
+  rec.onresult=(ev)=>{
+    let interim='';
+    for(let i=ev.resultIndex;i<ev.results.length;i++){
+      const t=ev.results[i][0].transcript;
+      if(ev.results[i].isFinal) MIC_FINAL += t; else interim += t;
+    }
+    const shown=MIC_FINAL+interim;
+    if(field) field.value=shown;
+    if(trans) trans.textContent=shown || '（聆听中…）';
+  };
+  rec.onerror=(ev)=>{
+    toast('语音识别出错：'+(ev.error||'未知'),'err');
+    if(ev.error==='not-allowed') toast('请在浏览器设置里允许麦克风权限','err');
+  };
+  rec.onend=()=>{
+    if(btn){ btn.classList.remove('rec'); btn.innerHTML='<span class="mic-i">🎤</span> 语音'; }
+    if(hint){ hint.textContent='点一下说话，自动转文字追加'; hint.classList.remove('live'); }
+    if(trans){ setTimeout(()=>trans.classList.remove('show'),1500); }
+    MIC_REC=null; MIC_TARGET=null;
+  };
+  rec.start();
 }
 
 function renderMood(v){ EDITMOOD_V=(v==null?null:+v); $('#moodRow').innerHTML=MOOD.map(o=>`<div class="mood-opt ${(''+EDITMOOD_V)==o[1]?'sel':''}" onclick="pickMood('${o[1]}')">${o[0]}</div>`).join(''); }
