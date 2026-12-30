@@ -145,42 +145,42 @@ async function remotePut(jsonStr, sha){
 let syncBusy=false, pendingPush=false;
 async function doSync(opts={}){
   if(!syncConfigured()){ setSyncDot('off'); return; }
-  if(syncBusy){ if(opts.forcePush) pendingPush=true; return; } syncBusy=true; setSyncDot('syncing'); $('#syncBtn').title='同步中…';
+  if(syncBusy){ if(opts.forcePush) pendingPush=true; return; }
+  syncBusy=true; setSyncDot('syncing'); $('#syncBtn').title='同步中…';
   try{
     const local=await dbAllMap();
     const {data,sha}=await remoteGet();
     lastSha=sha;
-    let pulled=false;
-    if(data && data.entries){
-      for(const [date,rem] of Object.entries(data.entries)){
-        const loc=local[date];
-        if(!loc || (rem.updatedAt||0) > (loc.updatedAt||0)){ await dbPut(rem); pulled=true; }
-      }
-    }
     const remoteMap=(data&&data.entries)||{};
-    let needPush=false;
-    for(const [date,loc] of Object.entries(local)){
-      const rem=remoteMap[date];
-      if(!rem || (loc.updatedAt||0) > (rem.updatedAt||0)){ needPush=true; break; }
+    let pulled=false, needPush=false;
+    const merged={};
+    const allDates=new Set([...Object.keys(local), ...Object.keys(remoteMap)]);
+    for(const date of allDates){
+      const loc=local[date], rem=remoteMap[date];
+      if(loc&&rem){
+        const m=mergeEntries(loc,rem);
+        merged[date]=m;
+        if(m._changed){ pulled=true; needPush=true; await dbPut(m); }
+      } else if(rem){ merged[date]=rem; pulled=true; await dbPut(rem); }
+      else { merged[date]=loc; needPush=true; }
     }
-    if((opts.forcePush || needPush || pendingPush) && Object.keys(local).length){
+    if((opts.forcePush || needPush || pendingPush) && Object.keys(merged).length){
       pendingPush=false;
-      const localNow=await dbAllMap();
-      const payload={ version:1, app:'lifelog', exportedAt:new Date().toISOString(), entries:localNow };
+      const payload={ version:1, app:'lifelog', exportedAt:new Date().toISOString(), entries:merged };
       let ok=await remotePut(JSON.stringify(payload), lastSha);
       if(ok===false){
         const r2=await remoteGet(); lastSha=r2.sha;
-        for(const [date,rem] of Object.entries((r2.data&&r2.data.entries)||{})){
-          const loc=await dbGet(date); if(!loc || (rem.updatedAt||0)>(loc.updatedAt||0)) await dbPut(rem);
-        }
-        const local2=await dbAllMap();
-        await remotePut(JSON.stringify({version:1,app:'lifelog',exportedAt:new Date().toISOString(),entries:local2}), lastSha);
+        const rem2=(r2.data&&r2.data.entries)||{}; const loc2=await dbAllMap();
+        const all2=new Set([...Object.keys(loc2), ...Object.keys(rem2)]); const merged2={};
+        for(const date of all2){ const l2=loc2[date], r=rem2[date];
+          if(l2&&r){ const m=mergeEntries(l2,r); merged2[date]=m; if(m._changed) await dbPut(m); }
+          else if(r){ merged2[date]=r; await dbPut(r); } else merged2[date]=l2; }
+        await remotePut(JSON.stringify({version:1,app:'lifelog',exportedAt:new Date().toISOString(),entries:merged2}), lastSha);
       }
     }
     setSyncDot('ok'); $('#syncBtn').title='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
     if(opts.toast!==false && pulled) toast('已拉取其他设备的更新','ok');
-  }catch(e){
-    console.warn(e); setSyncDot('err'); $('#syncBtn').title='同步失败：'+e.message;
+  }catch(e){ console.warn(e); setSyncDot('err'); $('#syncBtn').title='同步失败：'+e.message;
     if(opts.toast!==false) toast('同步失败：'+e.message,'err');
   } finally {
     syncBusy=false;
@@ -279,7 +279,24 @@ async function todayFooter(all){
   </div>`;
 }
 
-function blankEntry(date){ return { date, updatedAt:0, mood:{v:null,note:''}, sleep:{h:null,q:null}, work:{hours:null,tasks:[],summary:''}, exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, weight:null, note:'', tags:[] }; }
+function blankEntry(date){ return { date, updatedAt:0, _ts:{mood:0,work:0,exercise:0,life:0}, mood:{v:null,note:''}, sleep:{h:null,q:null}, work:{hours:null,tasks:[],summary:''}, exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, weight:null, note:'', tags:[] }; }
+/* 模块级合并：各模块独立比较时间戳，各自取更新的版本 */
+const MOD_FIELDS={mood:['mood','note','photos'],work:['work'],exercise:['exercise'],life:['sleep','diet','weight']};
+function modTs(e,m){ return e._ts?.[m] ?? e.updatedAt ?? 0; }
+function mergeEntries(loc,rem){
+  if(!loc) return rem; if(!rem) return loc;
+  const out={date:loc.date,_ts:{},updatedAt:Math.max(loc.updatedAt||0,rem.updatedAt||0)};
+  let changed=false;
+  for(const m of Object.keys(MOD_FIELDS)){
+    const lt=modTs(loc,m), rt=modTs(rem,m);
+    const src = rt>lt ? rem : loc;
+    out._ts[m]=Math.max(lt,rt);
+    for(const f of MOD_FIELDS[m]){ if(src[f]!==undefined) out[f]=JSON.parse(JSON.stringify(src[f])); else if(loc[f]!==undefined) out[f]=loc[f]; }
+    if(rt>lt) changed=true;
+  }
+  out._changed=changed;
+  return out;
+}
 function hasContent(e){ return (e.mood&&(e.mood.v!=null||e.mood.note))||(e.sleep&&(e.sleep.h!=null||e.sleep.q))||(e.work&&(e.work.hours||e.work.summary||e.work.tasks.length))||e.exercise.length||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))||e.weight||e.note||(e.photos&&e.photos.length); }
 
 function moodTile(e){
@@ -614,6 +631,11 @@ function smartSave(){
     if(r.weight!=null){ e.weight=r.weight; parts.push('体重 '+r.weight+'kg'); }
     if(r.note){ e.note=(e.note?e.note+'\n':'')+r.note; parts.push('笔记'); }
     e.date=EDIT_DATE; e.updatedAt=Date.now();
+    if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
+    if(r.workH!=null||r.workTasks.length||r.workSum) e._ts.work=Date.now();
+    if(r.exercise.length) e._ts.exercise=Date.now();
+    if(r.sleepH!=null||r.sleepQ!=null||r.diet.breakfast||r.diet.lunch||r.diet.dinner||r.diet.water||r.weight!=null) e._ts.life=Date.now();
+    if(r.mood!=null||r.note) e._ts.mood=Date.now();
     if(parts.length){
       await dbPut(e);
       $('#smartResult').innerHTML='<span class="smart-ok">✅ 已保存：'+parts.join(' · ')+'</span>';
@@ -692,23 +714,28 @@ async function saveEditor(){
   const val=id=>{ const el=document.getElementById(id); return el?el.value.trim():undefined; };
   const num=id=>{ const v=val(id); return v===''||v===undefined?null:+v; };
   e.date=date; e.updatedAt=Date.now();
+  if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
 
   // 只读取当前编辑器中实际存在的 DOM 字段，其余保持原值
   if(track==='mood'){
     e.mood={ v:EDITMOOD_V, note:val('moodNote')||'' };
     e.note=val('freeNote')||'';
     e.photos=EDITOR_PHOTOS.length?EDITOR_PHOTOS:undefined;
+    e._ts.mood=Date.now();
   }
   if(track==='work'){
     e.work={ hours:num('workH'), tasks:(val('workT')||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean), summary:val('workSum')||'' };
+    e._ts.work=Date.now();
   }
   if(track==='exercise'){
     e.exercise=EDITOR_EX.filter(x=>x.min>0).map(x=>({type:x.type,min:+x.min||0,note:x.note||''}));
+    e._ts.exercise=Date.now();
   }
   if(track==='life'){
     if(val('sleepH')!==undefined) e.sleep={ h:num('sleepH'), q:EDITSLEEP_Q };
     e.diet={ breakfast:val('dietB')||'', lunch:val('dietL')||'', dinner:val('dietD')||'', snacks:val('dietS')||'', water:+val('dietW')||0, note:val('dietN')||'' };
     if(val('weight')!==undefined) e.weight=num('weight');
+    e._ts.life=Date.now();
   }
 
   if(!hasContent(e)){ if(prev){ await dbDel(date); toast('已清空当日','ok'); } else toast('尚无内容','err'); }
@@ -721,11 +748,11 @@ async function deleteEditor(){
   if(track==='smart'){ await dbDel(EDIT_DATE); toast('已删除当日','ok'); closeEditor(); pushNow(); refreshCurrent(); return; }
   const e=await dbGet(EDIT_DATE);
   if(!e){ toast('当日无内容','err'); closeEditor(); return; }
-  if(track==='mood'){ e.mood={v:null,note:''}; e.note=''; e.photos=undefined; }
-  if(track==='work'){ e.work={hours:null,tasks:[],summary:''}; }
-  if(track==='exercise'){ e.exercise=[]; }
-  if(track==='life'){ e.sleep={h:null,q:null}; e.diet={breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}; e.weight=null; }
-  e.updatedAt=Date.now();
+  if(track==='mood'){ e.mood={v:null,note:''}; e.note=''; e.photos=undefined; e._ts=e._ts||{}; e._ts.mood=Date.now(); }
+  if(track==='work'){ e.work={hours:null,tasks:[],summary:''}; e._ts=e._ts||{}; e._ts.work=Date.now(); }
+  if(track==='exercise'){ e.exercise=[]; e._ts=e._ts||{}; e._ts.exercise=Date.now(); }
+  if(track==='life'){ e.sleep={h:null,q:null}; e.diet={breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}; e.weight=null; e._ts=e._ts||{}; e._ts.life=Date.now(); }
+  e.updatedAt=Date.now(); if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
   if(hasContent(e)){ await dbPut(e); toast(`已清除${TRACK_NAMES[track]}内容`,'ok'); }
   else { await dbDel(EDIT_DATE); toast('当日已无内容，记录已清空','ok'); }
   closeEditor(); pushNow(); refreshCurrent();
