@@ -159,9 +159,9 @@ async function renderToday(){
       <div class="cur">${date}　${h.w}</div>
       <button onclick="navDay(1)" aria-label="后一天">›</button>
     </div>
+    <button class="quick-add" onclick="openEditor('${date}','smart')">✨ 速记 — 说一段话，自动填写各项</button>
     <div class="tracks">
-      ${moodTile(e)} ${workTile(e)} ${exTile(e)} ${dietTile(e)}
-      ${sleepTile(e)} ${bodyTile(e)} ${noteTile(e)}
+      ${moodTile(e)} ${workTile(e)} ${exTile(e)} ${lifeTile(e)}
     </div>`;
 }
 function navDay(n){ STATE.date=addDays(STATE.date,n); renderToday(); }
@@ -169,29 +169,37 @@ function navDay(n){ STATE.date=addDays(STATE.date,n); renderToday(); }
 function blankEntry(date){ return { date, updatedAt:0, mood:{v:null,note:''}, sleep:{h:null,q:null}, work:{hours:null,tasks:[],summary:''}, exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, weight:null, note:'', tags:[] }; }
 function hasContent(e){ return (e.mood&&(e.mood.v!=null||e.mood.note))||(e.sleep&&(e.sleep.h!=null||e.sleep.q))||(e.work&&(e.work.hours||e.work.summary||e.work.tasks.length))||e.exercise.length||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))||e.weight||e.note||(e.photos&&e.photos.length); }
 
-function moodTile(e){ const m=MOOD.find(x=>x[1]==''+(e.mood?.v)); return tile('t-mood','心', m?`${m[2]}`:'心情',
-    m?`<span class="quant">${m[0]} ${m[2]}</span>${e.mood.note?`<div class="small muted" style="margin-top:4px">${esc(e.mood.note)}</div>`:''}`:empt('点击记录今日心情'), 'mood'); }
-function workTile(e){ const w=e.work||{}; const sum=[w.hours!=null?`<span class="quant">${w.hours}</span> 小时`:'', w.summary?esc(w.summary):'', w.tasks&&w.tasks.length?`<div class="tag-row">${w.tasks.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>`:''].filter(Boolean).join(' · ');
-  return tile('t-work','工','工作', sum||empt('今日工作记录'),'work'); }
-function exTile(e){ const xs=e.exercise||[]; const total=xs.reduce((s,x)=>s+(+x.min||0),0);
+function moodTile(e){
+  const m=MOOD.find(x=>x[1]==''+(e.mood?.v));
+  let body='';
+  if(m) body=`<span class="quant">${m[0]} ${m[2]}</span>`;
+  if(e.mood?.note) body+=`<div class="small muted" style="margin-top:4px">${esc(e.mood.note)}</div>`;
+  if(e.note) body+=`<div class="small" style="margin-top:4px">${esc(e.note.slice(0,40))}${e.note.length>40?'…':''}</div>`;
+  if(e.photos?.length) body+=`<div class="tile-photos" style="margin-top:4px">${e.photos.slice(0,3).map(p=>`<img src="${p}" class="tile-photo" onclick="previewPhoto(this)">`).join('')}</div>`;
+  return tile('t-mood','心','心记', body||empt('今日心情·记一笔'),'mood');
+}
+function workTile(e){
+  const w=e.work||{};
+  const parts=[w.hours!=null?`<span class="quant">${w.hours}</span> 小时`:'', w.summary?esc(w.summary):''];
+  if(w.tasks?.length) parts.push(`<div class="tag-row">${w.tasks.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>`);
+  const body=parts.filter(Boolean).join(' · ');
+  return tile('t-work','工','工作', body||empt('今日工作'),'work');
+}
+function exTile(e){
+  const xs=e.exercise||[]; const total=xs.reduce((s,x)=>s+(+x.min||0),0);
   if(!xs.length) return tile('t-ex','运','运动',empt('今日运动'),'exercise');
-  const byType={}; xs.forEach(x=>byType[x.type]=(byType[x.type]||0)+(+x.min||0));
   return tile('t-ex','运','运动', `<span class="quant">${total}</span> 分钟 · ${xs.length}项
-     <div class="tag-row">${Object.entries(byType).map(([t,m])=>`<span class="chip on">${esc(t)} ${m}</span>`).join('')}</div>`, 'exercise'); }
-function dietTile(e){ const d=e.diet||{}; const filled=[d.breakfast,d.lunch,d.dinner,d.snacks].filter(Boolean);
-  if(!filled.length&&!(d.note)) return tile('t-diet','食','饮食',empt('今日饮食'),'diet');
-  const meal=z=>z?esc(z):'<span class="muted">未记</span>';
-  return tile('t-diet','食','饮食',
-    `<div class="meals" style="margin-top:2px"><div><span class="small muted">早</span> ${meal(d.breakfast)}</div><div><span class="small muted">午</span> ${meal(d.lunch)}</div><div><span class="small muted">晚</span> ${meal(d.dinner)}</div><div><span class="small muted">加餐</span> ${meal(d.snacks)}</div></div>
-     ${d.water?`<div class="small muted" style="margin-top:6px">饮水 ${d.water} 杯</div>`:''}${d.note?`<div class="small muted" style="margin-top:4px">${esc(d.note)}</div>`:''}`,'diet'); }
-function sleepTile(e){ const s=e.sleep||{}; if(s.h==null&&!s.q) return tile('t-sleep','眠','睡眠',empt('今日睡眠'),'sleep');
-  const q=['','','差','一般','较好','好'][s.q]||''; return tile('t-sleep','眠','睡眠',`<span class="quant">${s.h??'—'}</span> 小时 ${q?`· 质量 ${q}`:''}`,'sleep'); }
-function bodyTile(e){ return tile('t-body','体','体重', e.weight?`<span class="quant">${e.weight}</span> kg`:`<span class="muted">未记录</span>`,'body'); }
-function noteTile(e){
-  let body=e.note?escapeBr(esc(e.note)):'';
-  if(e.photos&&e.photos.length) body+=`<div class="tile-photos">${e.photos.slice(0,4).map(p=>`<img src="${p}" class="tile-photo" onclick="previewPhoto(this)">`).join('')}${e.photos.length>4?`<span class="tile-photo-more">+${e.photos.length-4}</span>`:''}</div>`;
-  if(!body) body=`<span class="muted">写点什么…</span>`;
-  return tile('t-note','记','手记', body,'note');
+    <div class="tag-row">${xs.map(x=>`<span class="chip on">${esc(x.type)} ${x.min}</span>`).join('')}</div>`, 'exercise');
+}
+function lifeTile(e){
+  const s=e.sleep||{}, d=e.diet||{};
+  const parts=[];
+  if(s.h!=null) parts.push(`睡眠 <span class="quant">${s.h}</span>h`);
+  const meals=[d.breakfast,d.lunch,d.dinner].filter(Boolean);
+  if(meals.length) parts.push(`三餐 ${meals.length}/3`);
+  if(d.water) parts.push(`水 ${d.water}杯`);
+  if(e.weight) parts.push(`<span class="quant">${e.weight}</span>kg`);
+  return tile('t-life','居','起居', parts.length?parts.join(' · '):empt('睡眠·饮食·体重'),'life');
 }
 function escapeBr(s){ return s.replace(/\n/g,'<br>'); }
 function empt(t){ return `<span class="track-empty">${t}</span>`; }
@@ -200,105 +208,118 @@ function tile(cls,ico,name,body,track){ return `<div class="track ${cls}" onclic
    <div class="track-body">${body}</div></div>`; }
 
 /* ===========================================================
-   日编辑器 (Modal)
+   日编辑器 (Modal) — 按模块独立编辑
    =========================================================== */
-let EDIT_DATE=null, EDIT_FOCUS=null;
+let EDIT_DATE=null, EDITOR_TRACK=null;
 let EDITMOOD_V=null, EDITSLEEP_Q=null, EDITOR_EX=[], EDITOR_PHOTOS=[];
-async function openEditor(date, focus){
-  EDIT_DATE=date; EDIT_FOCUS=focus||null;
+const TRACK_NAMES={smart:'速记',mood:'心记',work:'工作',exercise:'运动',life:'起居'};
+
+async function openEditor(date, track){
+  EDIT_DATE=date; EDITOR_TRACK=track||'mood';
   const e=await dbGet(date) || blankEntry(date);
   EDITOR_EX = JSON.parse(JSON.stringify(e.exercise||[]));
   EDITOR_PHOTOS = JSON.parse(JSON.stringify(e.photos||[]));
-  $('#modalTitle').textContent = date;
-  $('#modalBody').innerHTML = editorHtml(e);
+  $('#modalTitle').textContent = date+' · '+TRACK_NAMES[EDITOR_TRACK];
+  $('#modalBody').innerHTML = editorHtml(e, EDITOR_TRACK);
   $('#modal').hidden=false; document.body.style.overflow='hidden';
-  renderMood(e.mood?.v ?? null); renderRate('sq', e.sleep?.q ?? null);
-  renderExList();
+  // 按需初始化控件
+  if(EDITOR_TRACK==='mood') renderMood(e.mood?.v ?? null);
+  if(EDITOR_TRACK==='life') renderRate('sq', e.sleep?.q ?? null);
+  if(EDITOR_TRACK==='exercise') renderExList();
   $$('#modalBody .mic-btn').forEach(b=>b.addEventListener('click',()=>micToggle(b.dataset.mic)));
-  $$('#modalBody .focus-on').forEach(el=>el.classList.remove('focus-on'));
-  if(focus){ setTimeout(()=>{ const el=$('#focus_'+focus); if(el){ el.classList.add('focus-on'); el.scrollIntoView({block:'start'}); } },60); }
 }
 function closeEditor(){ if(MIC_REC){ try{MIC_REC.stop();}catch(e){} } $('#modal').hidden=true; document.body.style.overflow=''; }
 window.openEditor=openEditor; window.closeEditor=closeEditor;
 
-function editorHtml(e){
-  const m=e.mood||{}; const s=e.sleep||{}; const w=e.work||{}; const d=e.diet||{};
-  const photos=e.photos||[];
-  return `
-  <div class="field smart-zone" id="focus_smart">
-    <span class="label">✨ 智能录入（说一段话，自动填写各项）</span>
-    ${micBar('smartInput')}
-    <textarea id="smartInput" placeholder="如：今天心情不错，工作了8小时开会和写文档，早上跑步30分钟，早餐燕麦粥午餐米饭晚餐火锅，喝了6杯水，昨晚睡了7小时，体重72.5公斤" style="min-height:72px"></textarea>
-    <button type="button" class="btn primary smart-go" onclick="smartFill()">识别并填写 ↑</button>
-    <div class="smart-result" id="smartResult"></div>
-  </div>
+function editorHtml(e, track){
+  const m=e.mood||{}, s=e.sleep||{}, w=e.work||{}, d=e.diet||{}, photos=e.photos||[];
 
-  <!-- 心绪 -->
-  <div class="field sec-mood" id="focus_mood">
-    <div class="sec-head"><span class="sec-ico">❀</span><span class="sec-title">心绪</span><span class="sec-sub">今日所感</span></div>
-    <div class="moods" id="moodRow"></div>
-    ${micBar('moodNote')}
-    <textarea id="moodNote" style="margin-top:10px" placeholder="一句话心情…（选填）">${esc(m.note||'')}</textarea>
-  </div>
+  if(track==='smart'){
+    return `<div class="field smart-zone">
+      <span class="label">✨ 智能速记</span>
+      ${micBar('smartInput')}
+      <textarea id="smartInput" placeholder="如：今天心情不错，工作8小时开会写文档，早上跑步30分钟，早餐燕麦粥午餐米饭晚餐火锅，喝水6杯，睡了7小时，体重72.5公斤" style="min-height:80px"></textarea>
+      <button type="button" class="btn primary smart-go" onclick="smartSave()">识别并保存 ↑</button>
+      <div class="smart-result" id="smartResult"></div>
+    </div>`;
+  }
 
-  <!-- 安眠 -->
-  <div class="field sec-sleep" id="focus_sleep">
-    <div class="sec-head"><span class="sec-ico">☾</span><span class="sec-title">安眠</span><span class="sec-sub">一夜好梦</span></div>
-    <div class="sleep-row">
-      <input type="number" step="0.1" min="0" max="24" placeholder="时长（小时）" id="sleepH" value="${s.h??''}">
-      <div class="sleep-q"><span class="mini-label">质量</span><div class="rate" id="sq"></div></div>
+  if(track==='mood'){
+    return `
+    <div class="field">
+      <span class="label">心情</span>
+      <div class="moods" id="moodRow"></div>
     </div>
-  </div>
-
-  <!-- 案牍（工作） -->
-  <div class="field sec-work" id="focus_work">
-    <div class="sec-head"><span class="sec-ico">案</span><span class="sec-title">案牍</span><span class="sec-sub">晨钟暮鼓</span></div>
-    <div class="work-grid">
-      <input type="number" step="0.5" min="0" placeholder="工时（小时）" id="workH" value="${w.hours??''}">
-      <input type="text" placeholder="主要任务，逗号分隔" id="workT" value="${esc((w.tasks||[]).join(','))}">
+    <div class="field">
+      <span class="label">一句话心情</span>
+      ${micBar('moodNote')}
+      <textarea id="moodNote" placeholder="一句话心情…">${esc(m.note||'')}</textarea>
     </div>
-    ${micBar('workSum')}
-    <textarea id="workSum" placeholder="工作摘要…（按🎤语音说）">${esc(w.summary||'')}</textarea>
-  </div>
+    <div class="field">
+      <span class="label">手记</span>
+      ${micBar('freeNote')}
+      <textarea id="freeNote" placeholder="今天值得记住的…" style="min-height:80px">${esc(e.note||'')}</textarea>
+      <div class="photo-zone">
+        <div class="photo-thumbs" id="photoThumbs">${photos.map((p,i)=>`<div class="photo-thumb"><img src="${p}" onclick="previewPhoto(this)"><button class="photo-del" onclick="delPhoto(${i})">✕</button></div>`).join('')}</div>
+        <label class="photo-pick">📷 添加照片<input type="file" accept="image/*" multiple onchange="addPhotos(this)" hidden></label>
+      </div>
+    </div>`;
+  }
 
-  <!-- 强健（运动） -->
-  <div class="field sec-exercise" id="focus_exercise">
-    <div class="sec-head"><span class="sec-ico">力</span><span class="sec-title">强健</span><span class="sec-sub">以动为常</span></div>
-    <div class="ex-items" id="exList"></div>
-    <button type="button" class="add-link" onclick="addEx()">＋ 添加一项运动</button>
-  </div>
-
-  <!-- 饮馔（饮食） -->
-  <div class="field sec-diet" id="focus_diet">
-    <div class="sec-head"><span class="sec-ico">饎</span><span class="sec-title">饮馔</span><span class="sec-sub">三餐有序</span></div>
-    <div class="meals">
-      <div class="meal-tag">早</div><input type="text" id="dietB" placeholder="早餐" value="${esc(d.breakfast||'')}">
-      <div class="meal-tag">午</div><input type="text" id="dietL" placeholder="午餐" value="${esc(d.lunch||'')}">
-      <div class="meal-tag">晚</div><input type="text" id="dietD" placeholder="晚餐" value="${esc(d.dinner||'')}">
-      <div class="meal-tag">加</div><input type="text" id="dietS" placeholder="加餐 / 零食" value="${esc(d.snacks||'')}">
+  if(track==='work'){
+    return `
+    <div class="field">
+      <span class="label">工作时长（小时）</span>
+      <input type="number" step="0.5" min="0" id="workH" value="${w.hours??''}" placeholder="如 8">
     </div>
-    <div class="diet-extra">
-      <input type="number" min="0" id="dietW" placeholder="饮水（杯）" value="${d.water||''}">
-      <input type="text" id="dietN" placeholder="饮食备注（选填）" value="${esc(d.note||'')}">
+    <div class="field">
+      <span class="label">主要任务</span>
+      <input type="text" id="workT" value="${esc((w.tasks||[]).join(','))}" placeholder="逗号分隔，如 开会,写文档">
     </div>
-  </div>
+    <div class="field">
+      <span class="label">工作摘要</span>
+      ${micBar('workSum')}
+      <textarea id="workSum" placeholder="工作摘要…">${esc(w.summary||'')}</textarea>
+    </div>`;
+  }
 
-  <!-- 度量（体重） -->
-  <div class="field sec-body" id="focus_body">
-    <div class="sec-head"><span class="sec-ico">秤</span><span class="sec-title">度量</span><span class="sec-sub">身体记录</span></div>
-    <input type="number" step="0.1" min="0" id="weight" placeholder="体重 kg（选填）" value="${e.weight??''}">
-  </div>
+  if(track==='exercise'){
+    return `
+    <div class="field">
+      <span class="label">运动记录</span>
+      <div class="ex-items" id="exList"></div>
+      <button type="button" class="add-link" onclick="addEx()">＋ 添加一项运动</button>
+    </div>`;
+  }
 
-  <!-- 自由笔记 + 照片 -->
-  <div class="field sec-note" id="focus_note">
-    <div class="sec-head"><span class="sec-ico">墨</span><span class="sec-title">手记</span><span class="sec-sub">值得记住的</span></div>
-    ${micBar('freeNote')}
-    <textarea id="freeNote" placeholder="今天值得记住的…（按🎤语音说）" style="min-height:90px">${esc(e.note||'')}</textarea>
-    <div class="photo-zone">
-      <div class="photo-thumbs" id="photoThumbs">${photos.map((p,i)=>`<div class="photo-thumb"><img src="${p}" onclick="previewPhoto(this)"><button class="photo-del" onclick="delPhoto(${i})">✕</button></div>`).join('')}</div>
-      <label class="photo-pick">📷 添加照片<input type="file" accept="image/*" multiple onchange="addPhotos(this)" hidden></label>
+  if(track==='life'){
+    return `
+    <div class="field">
+      <span class="label">睡眠</span>
+      <div class="sleep-row">
+        <input type="number" step="0.1" min="0" max="24" placeholder="时长（小时）" id="sleepH" value="${s.h??''}">
+        <div class="sleep-q"><span class="mini-label">质量</span><div class="rate" id="sq"></div></div>
+      </div>
     </div>
-  </div>`;
+    <div class="field">
+      <span class="label">饮食</span>
+      <div class="meals">
+        <div class="meal-tag">早</div><input type="text" id="dietB" value="${esc(d.breakfast||'')}" placeholder="早餐">
+        <div class="meal-tag">午</div><input type="text" id="dietL" value="${esc(d.lunch||'')}" placeholder="午餐">
+        <div class="meal-tag">晚</div><input type="text" id="dietD" value="${esc(d.dinner||'')}" placeholder="晚餐">
+        <div class="meal-tag">加</div><input type="text" id="dietS" value="${esc(d.snacks||'')}" placeholder="加餐">
+      </div>
+      <div class="diet-extra">
+        <input type="number" min="0" id="dietW" placeholder="饮水（杯）" value="${d.water||''}">
+        <input type="text" id="dietN" placeholder="饮食备注" value="${esc(d.note||'')}">
+      </div>
+    </div>
+    <div class="field">
+      <span class="label">体重（kg）</span>
+      <input type="number" step="0.1" min="0" id="weight" value="${e.weight??''}" placeholder="如 72.5">
+    </div>`;
+  }
+  return '';
 }
 /* 语音输入条：micBar(targetId) 返回按钮 HTML，点击 toggle 录音 */
 function micBar(targetId){
@@ -451,47 +472,44 @@ function parseSmart(text){
   return r;
 }
 
-function smartFill(){
+function smartSave(){
   const txt=$('#smartInput').value.trim();
   if(!txt){ toast('请先输入一段话','err'); return; }
   const r=parseSmart(txt);
   const parts=[];
-  // 填心情
-  if(r.mood!=null){ EDITMOOD_V=r.mood; renderMood(r.mood); if(r.moodNote)$('#moodNote').value=r.moodNote; parts.push('心情 '+MOOD[r.mood-1][2]); }
-  // 填睡眠
-  if(r.sleepH!=null){ $('#sleepH').value=r.sleepH; parts.push('睡眠 '+r.sleepH+'h'); }
-  if(r.sleepQ!=null){ EDITSLEEP_Q=r.sleepQ; renderRate('sq',r.sleepQ); }
-  // 填工作
-  if(r.workH!=null){ $('#workH').value=r.workH; parts.push('工时 '+r.workH+'h'); }
-  if(r.workTasks.length){ $('#workT').value=r.workTasks.join(','); parts.push('任务 '+r.workTasks.length+'项'); }
-  if(r.workSum){ $('#workSum').value=r.workSum; }
-  // 填运动（追加到现有）
-  if(r.exercise.length){
-    for(const ex of r.exercise){ // 去重
-      if(!EDITOR_EX.some(x=>x.type===ex.type && x.min===ex.min)) EDITOR_EX.push(ex);
+  // 直接构建/合并数据并保存（不经过 DOM）
+  dbGet(EDIT_DATE).then(async prev=>{
+    const e = prev ? JSON.parse(JSON.stringify(prev)) : blankEntry(EDIT_DATE);
+    if(r.mood!=null){ e.mood.v=r.mood; if(r.moodNote) e.mood.note=r.moodNote; parts.push('心情 '+MOOD[r.mood-1][2]); }
+    if(r.sleepH!=null){ e.sleep.h=r.sleepH; parts.push('睡眠 '+r.sleepH+'h'); }
+    if(r.sleepQ!=null) e.sleep.q=r.sleepQ;
+    if(r.workH!=null){ e.work.hours=r.workH; parts.push('工时 '+r.workH+'h'); }
+    if(r.workTasks.length){ e.work.tasks=r.workTasks; parts.push('任务 '+r.workTasks.length+'项'); }
+    if(r.workSum) e.work.summary=r.workSum;
+    if(r.exercise.length){
+      for(const ex of r.exercise){ if(!e.exercise.some(x=>x.type===ex.type&&x.min===ex.min)) e.exercise.push(ex); }
+      parts.push('运动 '+r.exercise.map(x=>x.type+(x.min?(' '+x.min+'分'):'')).join('、'));
     }
-    renderExList();
-    parts.push('运动 '+r.exercise.map(e=>e.type+(e.min?(' '+e.min+'分'):'')).join('、'));
-  }
-  // 填饮食
-  if(r.diet.breakfast){ $('#dietB').value=r.diet.breakfast; parts.push('早餐'); }
-  if(r.diet.lunch){ $('#dietL').value=r.diet.lunch; parts.push('午餐'); }
-  if(r.diet.dinner){ $('#dietD').value=r.diet.dinner; parts.push('晚餐'); }
-  if(r.diet.snacks){ $('#dietS').value=r.diet.snacks; }
-  if(r.diet.water){ $('#dietW').value=r.diet.water; parts.push('饮水 '+r.diet.water+'杯'); }
-  // 填体重
-  if(r.weight!=null){ $('#weight').value=r.weight; parts.push('体重 '+r.weight+'kg'); }
-  // 填笔记
-  if(r.note){ const fn=$('#freeNote'); fn.value=(fn.value?fn.value+'\n':'')+r.note; parts.push('笔记'); }
-
-  // 反馈
-  const res=$('#smartResult');
-  if(parts.length){ res.innerHTML='<span class="smart-ok">✅ 已识别并填写：'+parts.join(' · ')+'</span>'; toast('已填写 '+parts.length+' 项','ok'); }
-  else { res.innerHTML='<span class="smart-warn">⚠️ 未识别到结构化内容，可手动填写或调整说法</span>'; toast('未识别到内容，可手动填写','err'); }
-  // 滚动到第一个填好的字段
-  setTimeout(()=>{ const order=['moodRow','sleepH','workH','exList','dietB','weight','freeNote'];
-    for(const id of order){ const el=$('#'+id); if(el && (el.value || el.querySelector('.sel'))) { el.closest('.field')?.scrollIntoView({block:'center'}); break; } } },100);
+    if(r.diet.breakfast){ e.diet.breakfast=r.diet.breakfast; parts.push('早餐'); }
+    if(r.diet.lunch){ e.diet.lunch=r.diet.lunch; parts.push('午餐'); }
+    if(r.diet.dinner){ e.diet.dinner=r.diet.dinner; parts.push('晚餐'); }
+    if(r.diet.snacks) e.diet.snacks=r.diet.snacks;
+    if(r.diet.water){ e.diet.water=r.diet.water; parts.push('饮水 '+r.diet.water+'杯'); }
+    if(r.weight!=null){ e.weight=r.weight; parts.push('体重 '+r.weight+'kg'); }
+    if(r.note){ e.note=(e.note?e.note+'\n':'')+r.note; parts.push('笔记'); }
+    e.date=EDIT_DATE; e.updatedAt=Date.now();
+    if(parts.length){
+      await dbPut(e);
+      $('#smartResult').innerHTML='<span class="smart-ok">✅ 已保存：'+parts.join(' · ')+'</span>';
+      toast('已保存 '+parts.length+' 项','ok');
+      pushNow(); refreshCurrent();
+      setTimeout(closeEditor, 1200);
+    } else {
+      $('#smartResult').innerHTML='<span class="smart-warn">⚠️ 未识别到内容，调整说法再试</span>';
+    }
+  });
 }
+window.smartSave=smartSave;
 
 function renderMood(v){ EDITMOOD_V=(v==null?null:+v); $('#moodRow').innerHTML=MOOD.map(o=>`<div class="mood-opt ${(''+EDITMOOD_V)==o[1]?'sel':''}" onclick="pickMood('${o[1]}')">${o[0]}</div>`).join(''); }
 function pickMood(v){ EDITMOOD_V=(EDITMOOD_V==+v?null:+v); renderMood(EDITMOOD_V); }
@@ -552,24 +570,34 @@ function previewPhoto(imgEl){
 window.addPhotos=addPhotos; window.delPhoto=delPhoto; window.previewPhoto=previewPhoto;
 
 async function saveEditor(){
-  const date=EDIT_DATE;
+  const date=EDIT_DATE, track=EDITOR_TRACK;
   const prev=await dbGet(date);
   const e = prev ? JSON.parse(JSON.stringify(prev)) : blankEntry(date);
-  const num=v=>{ v=(v??'').toString().trim(); return v===''?null:+v; };
-  const txt=id=>{ const el=document.getElementById(id); return el?el.value:''; };
+  const val=id=>{ const el=document.getElementById(id); return el?el.value.trim():undefined; };
+  const num=id=>{ const v=val(id); return v===''||v===undefined?null:+v; };
   e.date=date; e.updatedAt=Date.now();
-  e.mood={ v:EDITMOOD_V, note:txt('moodNote').trim() };
-  e.sleep={ h:num(txt('sleepH')), q:EDITSLEEP_Q };
-  e.work={ hours:num(txt('workH')), tasks:txt('workT').split(/[,，]/).map(s=>s.trim()).filter(Boolean), summary:txt('workSum').trim() };
-  e.exercise=EDITOR_EX.filter(x=>x.min>0).map(x=>({type:x.type,min:+x.min||0,note:x.note||''}));
-  e.diet={ breakfast:txt('dietB').trim(), lunch:txt('dietL').trim(), dinner:txt('dietD').trim(), snacks:txt('dietS').trim(), water:+txt('dietW')||0, note:txt('dietN').trim() };
-  e.weight=num(txt('weight'));
-  e.note=txt('freeNote').trim();
-  e.photos=EDITOR_PHOTOS.length?EDITOR_PHOTOS:undefined;
+
+  // 只读取当前编辑器中实际存在的 DOM 字段，其余保持原值
+  if(track==='mood'){
+    e.mood={ v:EDITMOOD_V, note:val('moodNote')||'' };
+    e.note=val('freeNote')||'';
+    e.photos=EDITOR_PHOTOS.length?EDITOR_PHOTOS:undefined;
+  }
+  if(track==='work'){
+    e.work={ hours:num('workH'), tasks:(val('workT')||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean), summary:val('workSum')||'' };
+  }
+  if(track==='exercise'){
+    e.exercise=EDITOR_EX.filter(x=>x.min>0).map(x=>({type:x.type,min:+x.min||0,note:x.note||''}));
+  }
+  if(track==='life'){
+    if(val('sleepH')!==undefined) e.sleep={ h:num('sleepH'), q:EDITSLEEP_Q };
+    e.diet={ breakfast:val('dietB')||'', lunch:val('dietL')||'', dinner:val('dietD')||'', snacks:val('dietS')||'', water:+val('dietW')||0, note:val('dietN')||'' };
+    if(val('weight')!==undefined) e.weight=num('weight');
+  }
+
   if(!hasContent(e)){ if(prev){ await dbDel(date); toast('已清空当日','ok'); } else toast('尚无内容','err'); }
   else { await dbPut(e); toast('已保存','ok'); }
-  closeEditor();
-  pushNow(); refreshCurrent();
+  closeEditor(); pushNow(); refreshCurrent();
 }
 async function deleteEditor(){
   if(!EDIT_DATE) return; await dbDel(EDIT_DATE); toast('已删除当日','ok'); closeEditor(); pushNow(); refreshCurrent();
