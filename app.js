@@ -142,10 +142,10 @@ async function remotePut(jsonStr, sha){
   const j=await r.json(); lastSha=j.content?.sha||null; return true;
 }
 
-let syncBusy=false;
+let syncBusy=false, pendingPush=false;
 async function doSync(opts={}){
   if(!syncConfigured()){ setSyncDot('off'); return; }
-  if(syncBusy) return; syncBusy=true; setSyncDot('syncing'); $('#syncBtn').title='同步中…';
+  if(syncBusy){ if(opts.forcePush) pendingPush=true; return; } syncBusy=true; setSyncDot('syncing'); $('#syncBtn').title='同步中…';
   try{
     const local=await dbAllMap();
     const {data,sha}=await remoteGet();
@@ -163,8 +163,10 @@ async function doSync(opts={}){
       const rem=remoteMap[date];
       if(!rem || (loc.updatedAt||0) > (rem.updatedAt||0)){ needPush=true; break; }
     }
-    if((opts.forcePush || needPush) && Object.keys(local).length){
-      const payload={ version:1, app:'lifelog', exportedAt:new Date().toISOString(), entries:local };
+    if((opts.forcePush || needPush || pendingPush) && Object.keys(local).length){
+      pendingPush=false;
+      const localNow=await dbAllMap();
+      const payload={ version:1, app:'lifelog', exportedAt:new Date().toISOString(), entries:localNow };
       let ok=await remotePut(JSON.stringify(payload), lastSha);
       if(ok===false){
         const r2=await remoteGet(); lastSha=r2.sha;
@@ -180,7 +182,10 @@ async function doSync(opts={}){
   }catch(e){
     console.warn(e); setSyncDot('err'); $('#syncBtn').title='同步失败：'+e.message;
     if(opts.toast!==false) toast('同步失败：'+e.message,'err');
-  } finally { syncBusy=false; }
+  } finally {
+    syncBusy=false;
+    if(pendingPush){ setTimeout(()=>doSync({forcePush:true,toast:false}), 500); }
+  }
 }
 async function pushNow(){ return doSync({forcePush:true, toast:false}); }
 
@@ -1098,7 +1103,7 @@ async function startApp(){
     navigator.serviceWorker.addEventListener('controllerchange', ()=>{ location.reload(); });
     navigator.serviceWorker.addEventListener('message', (e)=>{ if(e.data&&e.data.type==='sw-updated') location.reload(); });
   }
-  if(syncConfigured()){ doSync({toast:false}).then(()=>{ refreshCurrent(); }); }
+  if(syncConfigured()){ doSync({toast:false}).then(()=>{ refreshCurrent(); pushNow(); }); }
   // 页面可见时自动同步（从其他标签切回来时拉取最新）
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden && syncConfigured() && !syncBusy) doSync({toast:true}).then(()=>{ if(STATE.view==='today') renderToday(); }); });
   // 定时同步：每3分钟自动拉取一次
