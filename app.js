@@ -305,9 +305,14 @@ function drinkCard(e, all){
       ${DRINK_STEP.map((v,i)=>`<button type="button" onclick="addDrink('${date}',${v})" title="加 ${v} 两${v===5?'（半斤）':''}">${['＋1 两','＋2 两','＋半斤'][i]}</button>`).join('')}
     </div>
     <div class="drink-acts" style="margin-top:8px">
+      <button type="button" class="vbtn" id="drinkVoiceBtn" onclick="drinkVoice('card','${date}')"><span class="mic-i">🎤</span> 语音记</button>
       <button type="button" class="ghost" onclick="openEditor('${date}','drink')">改数量 / 备注</button>
-      ${cur>0?`<button type="button" class="ghost" onclick="addDrink('${date}',-1)">－ 1 两</button><button type="button" class="ghost" onclick="addDrink('${date}',-999)">清零</button>`:''}
     </div>
+    ${cur>0?`<div class="drink-acts" style="margin-top:8px">
+      <button type="button" class="ghost" onclick="addDrink('${date}',-1)">－ 1 两</button>
+      <button type="button" class="ghost" onclick="addDrink('${date}',-999)">清零</button>
+    </div>`:''}
+    <div class="drink-tip" id="drinkTip"></div>
     <div class="drink-last">${ld?`最近一次 ${ldTxt} · `:''}半斤 = 5 两，一斤 = 10 两</div>
   </div>`;
 }
@@ -323,6 +328,78 @@ async function addDrink(date, delta){
   toast(liang>0?`已记：${liang} 两${liangNote(liang)}`:'已清零','ok');
   pushNow(); refreshCurrent();
 }
+/* ===== 喝酒语音：说「喝了半斤」「八两白酒」「又喝了二两」 ===== */
+let DRINK_REC=null, DRINK_BTN=null;
+function drinkVoice(mode, date){
+  if(DRINK_REC){ try{DRINK_REC.stop();}catch(e){} return; }          // 正在听 → 再点一次=停
+  const tip=document.getElementById(mode==='card'?'drinkTip':'drinkTipM');
+  const btn=document.getElementById(mode==='card'?'drinkVoiceBtn':'drinkVoiceBtnM');
+  const C=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!C){
+    if(tip) tip.textContent='这个浏览器不能直接语音，点输入框后用输入法的 🎤 说「喝了半斤」';
+    toast('当前浏览器不支持语音，请用输入法语音输入','err');
+    return;
+  }
+  const rec=new C(); rec.lang='zh-CN'; rec.continuous=false; rec.interimResults=true;
+  DRINK_REC=rec; DRINK_BTN=btn;
+  if(btn){ btn.classList.add('rec'); btn.dataset.old=btn.innerHTML; btn.innerHTML='<span class="mic-i">■</span> 在听…'; }
+  if(tip) tip.textContent='🎤 请说：喝了半斤 / 八两白酒 / 一斤半 …';
+  let finalTxt='';
+  rec.onresult=(ev)=>{
+    let it='';
+    for(let i=ev.resultIndex;i<ev.results.length;i++){ const t=ev.results[i][0].transcript; if(ev.results[i].isFinal) finalTxt+=t; else it+=t; }
+    if(tip) tip.textContent='🎤 '+(finalTxt+it).trim();
+  };
+  rec.onerror=(ev)=>{
+    if(tip) tip.textContent='语音出错：'+(ev.error||'未知')+(ev.error==='not-allowed'?'（请在系统/浏览器里允许麦克风）':'');
+  };
+  rec.onend=async ()=>{
+    DRINK_REC=null;
+    if(btn){ btn.classList.remove('rec'); btn.innerHTML=btn.dataset.old||btn.innerHTML; }
+    const said=finalTxt.trim();
+    if(said) await applyDrinkVoice(said, mode, date, tip);
+    else if(tip && /请说/.test(tip.textContent||'')) tip.textContent='没听到声音，再说一次';
+  };
+  try{ rec.start(); }catch(e){ if(tip) tip.textContent='启动语音失败：'+(e.message||e); DRINK_REC=null; }
+}
+async function applyDrinkVoice(said, mode, date, tip){
+  const dk=parseDrink(said);
+  if(!dk || dk.liang==null){
+    const msg='没听出几两（听到：'+said+'），试试说「喝了半斤」「八两白酒」';
+    if(tip) tip.textContent=msg;
+    if(mode!=='modal') toast(msg,'err');
+    return;
+  }
+  // 备注：去掉数量词与口头语后的剩余内容
+  let note=said.replace(dk.hit||'','').replace(/[，。,.!！?？、"“”]/g,'')
+              .replace(/^(今天|今晚|晚上|刚才|刚刚|又|再|还|还有|还喝了|喝了?|喝的|饮酒|整了|咪了)+/,'').trim();
+  const addOn=/(又|再|还|加了)/.test(said);
+  const txt=dk.liang? (dk.liang+' 两') : '没喝';
+  if(mode==='modal'){
+    const inp=document.getElementById('drinkL'); if(inp) inp.value=dk.liang;
+    const nEl=document.getElementById('drinkNote');
+    if(nEl){
+      if(dk.liang>0 && nEl.value.trim()==='没喝') nEl.value='';       // 之前记的“没喝”清掉
+      if(note) nEl.value=(nEl.value?nEl.value+' ':'')+note;
+    }
+    if(tip) tip.textContent='听成：'+txt+(note?' · '+note:'')+'（记得点保存）';
+    return;
+  }
+  const prev=await dbGet(date);
+  const e=prev?JSON.parse(JSON.stringify(prev)):blankEntry(date);
+  if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
+  const cur=drinkVal(e);
+  const liang=dk.liang===0?0:r1(dk.liang+(addOn?cur:0));
+  const oldNote=(e.drink&&e.drink.note)||'';
+  const keepNote=(oldNote==='没喝'&&liang>0)?'':oldNote;             // 喝上了就别留着“没喝”
+  e.drink={ liang, note: note||keepNote };
+  e.updatedAt=Date.now(); e._ts.life=Date.now();
+  if(hasContent(e)) await dbPut(e); else await dbDel(date);
+  if(tip) tip.textContent='已记：'+txt+(addOn&&cur?`（在 ${cur} 两上加的）`:'')+(note?' · '+note:'');
+  toast(liang?`已记：${liang} 两${liangNote(liang)}`:'已记：没喝','ok');
+  pushNow(); refreshCurrent();
+}
+window.drinkVoice=drinkVoice; window.applyDrinkVoice=applyDrinkVoice;
 function setDrinkVal(v){ const el=document.getElementById('drinkL'); if(el){ el.value=v; el.focus(); } }
 window.setDrinkVal=setDrinkVal;
 function compBar(e){
@@ -537,6 +614,11 @@ function editorHtml(e, track){
       <div class="chips">
         ${[[1,'1两'],[2,'2两'],[3,'3两'],[5,'半斤'],[8,'8两'],[10,'1斤'],[0,'没喝']].map(([v,l])=>`<button type="button" onclick="setDrinkVal(${v})">${l}</button>`).join('')}
       </div>
+      <div class="mic-bar" style="margin-top:10px">
+        <button type="button" class="vbtn" id="drinkVoiceBtnM" onclick="drinkVoice('modal')"><span class="mic-i">🎤</span> 语音记</button>
+        <span class="mic-hint">说「喝了半斤」「八两白酒」，自动填数字</span>
+      </div>
+      <div class="drink-tip" id="drinkTipM"></div>
     </div>
     <div class="field">
       <span class="label">备注</span>
