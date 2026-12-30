@@ -551,22 +551,31 @@ function parseSmart(text){
   let ws=t.match(/(?:工作|上班|加班)\s*\d+(?:\.\d+)?\s*小时[,，]?\s*([^，。；,;]{4,60})/);
   if(ws && !r.workSum){ r.workSum=ws[1].trim(); used.push(ws[0]); }
 
-  // --- 运动 ---
+  // --- 运动 ---（具体球类各自映射，打球/球类归其他）
   const EX_MAP={'跑步|跑了个步|跑了|慢跑|跑步机':'跑步','快走|步行|走路|散步':'快走',
     '骑行|骑车|自行车|单车':'骑行','游泳|游了':'游泳','力量|举铁|健身|撸铁|器械':'力量',
-    '羽毛球|篮球|足球|乒乓球|网球|球类|打球':'球类','瑜伽':'瑜伽','徒步|爬山|登山| hiking':'徒步',
+    '羽毛球':'羽毛球','篮球':'篮球','足球':'足球','乒乓球':'乒乓球','网球':'网球','球类|打球':'其他',
+    '瑜伽':'瑜伽','徒步|爬山|登山| hiking':'徒步',
     '健身操|跳操|有氧|操课':'健身操','跳绳':'其他'};
+  // 时长提取：分钟 / 小时（阿拉伯数+中文数）
+  const CN_DUR={'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'半':0.5};
+  function parseDur(s){
+    let m=s.match(/(\d+(?:\.\d+)?)\s*分(?:钟)?/); if(m) return Math.round(+m[1]);
+    m=s.match(/(\d+(?:\.\d+)?)\s*个?小时/); if(m) return Math.round(+m[1]*60);
+    m=s.match(/(\d+(?:\.\d+)?)\s*(?:h|H)\b/); if(m) return Math.round(+m[1]*60);
+    m=s.match(/([一两二三四五六七八九十半])\s*个?小时/); if(m) return Math.round((CN_DUR[m[1]]||0)*60);
+    m=s.match(/([一两二三四五六七八九十半])\s*分/); if(m) return Math.round(CN_DUR[m[1]]||0);
+    return 0;
+  }
   // 按句分割来找运动
   const segs=t.split(/[，。；,!！\n]+/);
   for(const seg of segs){
     for(const [re,type] of Object.entries(EX_MAP)){
       const mm=seg.match(new RegExp(re));
       if(mm){
-        const dm=seg.match(/(\d+)\s*(?:分钟|min|分\b)/);
-        if(dm){ r.exercise.push({type,min:+dm[1],note:''}); used.push(seg); }
-        else { // 没有分钟数的，尝试估算或记0
-          r.exercise.push({type,min:0,note:'时长未说明'}); used.push(seg);
-        }
+        const min=parseDur(seg);
+        r.exercise.push({type,min,note:min?'':'时长未说明'});
+        used.push(seg);
         break;
       }
     }
