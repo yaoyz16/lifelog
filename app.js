@@ -167,7 +167,7 @@ async function renderToday(){
 function navDay(n){ STATE.date=addDays(STATE.date,n); renderToday(); }
 
 function blankEntry(date){ return { date, updatedAt:0, mood:{v:null,note:''}, sleep:{h:null,q:null}, work:{hours:null,tasks:[],summary:''}, exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, weight:null, note:'', tags:[] }; }
-function hasContent(e){ return (e.mood&&e.mood.v!=null)||(e.sleep&&e.sleep.h!=null)||(e.work&&(e.work.hours||e.work.summary||e.work.tasks.length))||e.exercise.length||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))||e.weight||e.note; }
+function hasContent(e){ return (e.mood&&(e.mood.v!=null||e.mood.note))||(e.sleep&&(e.sleep.h!=null||e.sleep.q))||(e.work&&(e.work.hours||e.work.summary||e.work.tasks.length))||e.exercise.length||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))||e.weight||e.note||(e.photos&&e.photos.length); }
 
 function moodTile(e){ const m=MOOD.find(x=>x[1]==''+(e.mood?.v)); return tile('t-mood','心', m?`${m[2]}`:'心情',
     m?`<span class="quant">${m[0]} ${m[2]}</span>${e.mood.note?`<div class="small muted" style="margin-top:4px">${esc(e.mood.note)}</div>`:''}`:empt('点击记录今日心情'), 'mood'); }
@@ -187,7 +187,12 @@ function dietTile(e){ const d=e.diet||{}; const filled=[d.breakfast,d.lunch,d.di
 function sleepTile(e){ const s=e.sleep||{}; if(s.h==null&&!s.q) return tile('t-sleep','眠','睡眠',empt('今日睡眠'),'sleep');
   const q=['','','差','一般','较好','好'][s.q]||''; return tile('t-sleep','眠','睡眠',`<span class="quant">${s.h??'—'}</span> 小时 ${q?`· 质量 ${q}`:''}`,'sleep'); }
 function bodyTile(e){ return tile('t-body','体','体重', e.weight?`<span class="quant">${e.weight}</span> kg`:`<span class="muted">未记录</span>`,'body'); }
-function noteTile(e){ return tile('t-note','记','自由笔记', e.note?escapeBr(esc(e.note)):`<span class="muted">写点什么…</span>`,'note'); }
+function noteTile(e){
+  let body=e.note?escapeBr(esc(e.note)):'';
+  if(e.photos&&e.photos.length) body+=`<div class="tile-photos">${e.photos.slice(0,4).map(p=>`<img src="${p}" class="tile-photo" onclick="previewPhoto(this)">`).join('')}${e.photos.length>4?`<span class="tile-photo-more">+${e.photos.length-4}</span>`:''}</div>`;
+  if(!body) body=`<span class="muted">写点什么…</span>`;
+  return tile('t-note','记','手记', body,'note');
+}
 function escapeBr(s){ return s.replace(/\n/g,'<br>'); }
 function empt(t){ return `<span class="track-empty">${t}</span>`; }
 function tile(cls,ico,name,body,track){ return `<div class="track ${cls}" onclick="openEditor('${STATE.date}','${track}')">
@@ -198,24 +203,27 @@ function tile(cls,ico,name,body,track){ return `<div class="track ${cls}" onclic
    日编辑器 (Modal)
    =========================================================== */
 let EDIT_DATE=null, EDIT_FOCUS=null;
-let EDITMOOD_V=null, EDITSLEEP_Q=null, EDITOR_EX=[];
+let EDITMOOD_V=null, EDITSLEEP_Q=null, EDITOR_EX=[], EDITOR_PHOTOS=[];
 async function openEditor(date, focus){
   EDIT_DATE=date; EDIT_FOCUS=focus||null;
   const e=await dbGet(date) || blankEntry(date);
   EDITOR_EX = JSON.parse(JSON.stringify(e.exercise||[]));
+  EDITOR_PHOTOS = JSON.parse(JSON.stringify(e.photos||[]));
   $('#modalTitle').textContent = date;
   $('#modalBody').innerHTML = editorHtml(e);
   $('#modal').hidden=false; document.body.style.overflow='hidden';
   renderMood(e.mood?.v ?? null); renderRate('sq', e.sleep?.q ?? null);
   renderExList();
   $$('#modalBody .mic-btn').forEach(b=>b.addEventListener('click',()=>micToggle(b.dataset.mic)));
-  if(focus){ setTimeout(()=>{ const el=$('#focus_'+focus); if(el){ el.scrollIntoView({block:'center'}); } },60); }
+  $$('#modalBody .focus-on').forEach(el=>el.classList.remove('focus-on'));
+  if(focus){ setTimeout(()=>{ const el=$('#focus_'+focus); if(el){ el.classList.add('focus-on'); el.scrollIntoView({block:'start'}); } },60); }
 }
 function closeEditor(){ if(MIC_REC){ try{MIC_REC.stop();}catch(e){} } $('#modal').hidden=true; document.body.style.overflow=''; }
 window.openEditor=openEditor; window.closeEditor=closeEditor;
 
 function editorHtml(e){
   const m=e.mood||{}; const s=e.sleep||{}; const w=e.work||{}; const d=e.diet||{};
+  const photos=e.photos||[];
   return `
   <div class="field smart-zone" id="focus_smart">
     <span class="label">✨ 智能录入（说一段话，自动填写各项）</span>
@@ -224,50 +232,72 @@ function editorHtml(e){
     <button type="button" class="btn primary smart-go" onclick="smartFill()">识别并填写 ↑</button>
     <div class="smart-result" id="smartResult"></div>
   </div>
-  <div class="field" id="focus_mood">
-    <span class="label">心情</span>
+
+  <!-- 心绪 -->
+  <div class="field sec-mood" id="focus_mood">
+    <div class="sec-head"><span class="sec-ico">❀</span><span class="sec-title">心绪</span><span class="sec-sub">今日所感</span></div>
     <div class="moods" id="moodRow"></div>
     ${micBar('moodNote')}
     <textarea id="moodNote" style="margin-top:10px" placeholder="一句话心情…（选填）">${esc(m.note||'')}</textarea>
   </div>
-  <div class="field" id="focus_sleep">
-    <span class="label">睡眠</span>
-    <div class="row">
-      <div><input type="number" step="0.1" min="0" max="24" placeholder="时长（小时）" id="sleepH" value="${s.h??''}"></div>
-      <div><span class="label" style="margin-top:0">质量</span><div class="rate" id="sq"></div></div>
+
+  <!-- 安眠 -->
+  <div class="field sec-sleep" id="focus_sleep">
+    <div class="sec-head"><span class="sec-ico">☾</span><span class="sec-title">安眠</span><span class="sec-sub">一夜好梦</span></div>
+    <div class="sleep-row">
+      <input type="number" step="0.1" min="0" max="24" placeholder="时长（小时）" id="sleepH" value="${s.h??''}">
+      <div class="sleep-q"><span class="mini-label">质量</span><div class="rate" id="sq"></div></div>
     </div>
   </div>
-  <div class="field" id="focus_work">
-    <span class="label">工作</span>
-    <div class="row" style="margin-bottom:8px"><div><input type="number" step="0.5" min="0" placeholder="工时（小时）" id="workH" value="${w.hours??''}"></div>
-      <div><input type="text" placeholder="主要任务，逗号分隔（选填）" id="workT" value="${esc((w.tasks||[]).join(','))}"></div></div>
+
+  <!-- 案牍（工作） -->
+  <div class="field sec-work" id="focus_work">
+    <div class="sec-head"><span class="sec-ico">案</span><span class="sec-title">案牍</span><span class="sec-sub">晨钟暮鼓</span></div>
+    <div class="work-grid">
+      <input type="number" step="0.5" min="0" placeholder="工时（小时）" id="workH" value="${w.hours??''}">
+      <input type="text" placeholder="主要任务，逗号分隔" id="workT" value="${esc((w.tasks||[]).join(','))}">
+    </div>
     ${micBar('workSum')}
     <textarea id="workSum" placeholder="工作摘要…（按🎤语音说）">${esc(w.summary||'')}</textarea>
   </div>
-  <div class="field" id="focus_exercise">
-    <span class="label">运动</span>
+
+  <!-- 强健（运动） -->
+  <div class="field sec-exercise" id="focus_exercise">
+    <div class="sec-head"><span class="sec-ico">力</span><span class="sec-title">强健</span><span class="sec-sub">以动为常</span></div>
     <div class="ex-items" id="exList"></div>
     <button type="button" class="add-link" onclick="addEx()">＋ 添加一项运动</button>
   </div>
-  <div class="field" id="focus_diet">
-    <span class="label">饮食</span>
-    <div class="meals" style="margin-bottom:8px">
-      <div class="meal"><span class="label"><b>早</b></span><input type="text" id="dietB" placeholder="早餐" value="${esc(d.breakfast||'')}"></div>
-      <div class="meal"><span class="label"><b>午</b></span><input type="text" id="dietL" placeholder="午餐" value="${esc(d.lunch||'')}"></div>
-      <div class="meal"><span class="label"><b>晚</b></span><input type="text" id="dietD" placeholder="晚餐" value="${esc(d.dinner||'')}"></div>
-      <div class="meal"><span class="label"><b>加</b></span><input type="text" id="dietS" placeholder="加餐/零食" value="${esc(d.snacks||'')}"></div>
+
+  <!-- 饮馔（饮食） -->
+  <div class="field sec-diet" id="focus_diet">
+    <div class="sec-head"><span class="sec-ico">饎</span><span class="sec-title">饮馔</span><span class="sec-sub">三餐有序</span></div>
+    <div class="meals">
+      <div class="meal-tag">早</div><input type="text" id="dietB" placeholder="早餐" value="${esc(d.breakfast||'')}">
+      <div class="meal-tag">午</div><input type="text" id="dietL" placeholder="午餐" value="${esc(d.lunch||'')}">
+      <div class="meal-tag">晚</div><input type="text" id="dietD" placeholder="晚餐" value="${esc(d.dinner||'')}">
+      <div class="meal-tag">加</div><input type="text" id="dietS" placeholder="加餐 / 零食" value="${esc(d.snacks||'')}">
     </div>
-    <div class="row"><div><input type="number" min="0" id="dietW" placeholder="饮水（杯）" value="${d.water||''}"></div>
-      <div><input type="text" id="dietN" placeholder="饮食备注（选填）" value="${esc(d.note||'')}"></div></div>
+    <div class="diet-extra">
+      <input type="number" min="0" id="dietW" placeholder="饮水（杯）" value="${d.water||''}">
+      <input type="text" id="dietN" placeholder="饮食备注（选填）" value="${esc(d.note||'')}">
+    </div>
   </div>
-  <div class="field" id="focus_body">
-    <span class="label">体重</span>
-    <input type="number" step="0.1" min="0" id="weight" placeholder="kg（选填）" value="${e.weight??''}">
+
+  <!-- 度量（体重） -->
+  <div class="field sec-body" id="focus_body">
+    <div class="sec-head"><span class="sec-ico">秤</span><span class="sec-title">度量</span><span class="sec-sub">身体记录</span></div>
+    <input type="number" step="0.1" min="0" id="weight" placeholder="体重 kg（选填）" value="${e.weight??''}">
   </div>
-  <div class="field" id="focus_note">
-    <span class="label">自由笔记</span>
+
+  <!-- 自由笔记 + 照片 -->
+  <div class="field sec-note" id="focus_note">
+    <div class="sec-head"><span class="sec-ico">墨</span><span class="sec-title">手记</span><span class="sec-sub">值得记住的</span></div>
     ${micBar('freeNote')}
     <textarea id="freeNote" placeholder="今天值得记住的…（按🎤语音说）" style="min-height:90px">${esc(e.note||'')}</textarea>
+    <div class="photo-zone">
+      <div class="photo-thumbs" id="photoThumbs">${photos.map((p,i)=>`<div class="photo-thumb"><img src="${p}" onclick="previewPhoto(this)"><button class="photo-del" onclick="delPhoto(${i})">✕</button></div>`).join('')}</div>
+      <label class="photo-pick">📷 添加照片<input type="file" accept="image/*" multiple onchange="addPhotos(this)" hidden></label>
+    </div>
   </div>`;
 }
 /* 语音输入条：micBar(targetId) 返回按钮 HTML，点击 toggle 录音 */
@@ -477,6 +507,50 @@ function renderExList(){ $('#exList').innerHTML=EDITOR_EX.map((x,i)=>`
     <button class="del" onclick="rmEx(${i})">✕</button>
   </div>`).join(''); }
 
+/* 照片处理：压缩上传、缩略图、预览、删除 */
+async function addPhotos(input){
+  const files=Array.from(input.files||[]);
+  for(const f of files){
+    if(!f.type.startsWith('image/')) continue;
+    const dataUrl=await compressImg(f, 1280, 0.75);
+    EDITOR_PHOTOS.push(dataUrl);
+  }
+  renderPhotoThumbs();
+  input.value='';
+}
+function compressImg(file, maxW, quality){
+  return new Promise((resolve)=>{
+    const reader=new FileReader();
+    reader.onload=e=>{
+      const img=new Image();
+      img.onload=()=>{
+        let {width:w, height:h}=img;
+        if(w>maxW){ h=Math.round(h*maxW/w); w=maxW; }
+        const c=document.createElement('canvas'); c.width=w; c.height=h;
+        const ctx=c.getContext('2d'); ctx.drawImage(img,0,0,w,h);
+        resolve(c.toDataURL('image/jpeg', quality));
+      };
+      img.src=e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+function renderPhotoThumbs(){
+  $('#photoThumbs').innerHTML=EDITOR_PHOTOS.map((p,i)=>`<div class="photo-thumb"><img src="${p}" onclick="previewPhoto(this)"><button class="photo-del" onclick="delPhoto(${i})">✕</button></div>`).join('');
+}
+function delPhoto(i){ EDITOR_PHOTOS.splice(i,1); renderPhotoThumbs(); }
+function previewPhoto(imgEl){
+  let ov=$('#photoPreview'); if(!ov){
+    ov=document.createElement('div'); ov.id='photoPreview'; ov.className='photo-preview';
+    ov.onclick=()=>{ ov.style.display='none'; };
+    ov.innerHTML='<img>';
+    document.body.appendChild(ov);
+  }
+  ov.querySelector('img').src=imgEl.src;
+  ov.style.display='flex';
+}
+window.addPhotos=addPhotos; window.delPhoto=delPhoto; window.previewPhoto=previewPhoto;
+
 async function saveEditor(){
   const date=EDIT_DATE;
   const prev=await dbGet(date);
@@ -491,6 +565,7 @@ async function saveEditor(){
   e.diet={ breakfast:txt('dietB').trim(), lunch:txt('dietL').trim(), dinner:txt('dietD').trim(), snacks:txt('dietS').trim(), water:+txt('dietW')||0, note:txt('dietN').trim() };
   e.weight=num(txt('weight'));
   e.note=txt('freeNote').trim();
+  e.photos=EDITOR_PHOTOS.length?EDITOR_PHOTOS:undefined;
   if(!hasContent(e)){ if(prev){ await dbDel(date); toast('已清空当日','ok'); } else toast('尚无内容','err'); }
   else { await dbPut(e); toast('已保存','ok'); }
   closeEditor();
@@ -821,7 +896,8 @@ function bind(){
 async function init(){
   loadSet(); document.body.className='theme-'+SET.theme;
   await openDB(); bind();
-  if(SET.pass){ showLock(); return; }  // 设了访问密码 → 先锁屏，不解锁不进入
+  if(SET.pass && !sessionStorage.getItem('lf_unlocked')){ showLock(); return; }  // 设了密码且本会话尚未解锁 → 锁屏
+  _unlocked=true;
   startApp();
 }
 async function startApp(){
@@ -846,7 +922,7 @@ async function showLock(){
     document.body.appendChild(el);
     const go=async()=>{ const v=$('#lockInput').value.trim(); if(!v) return;
       const h=await sha256(v);
-      if(h===SET.pass){ el.remove(); await startApp(); }
+      if(h===SET.pass){ sessionStorage.setItem('lf_unlocked','1'); el.remove(); _unlocked=true; await startApp(); }
       else { $('#lockErr').textContent='密码不正确'; $('#lockInput').select(); }
     };
     $('#lockBtn').addEventListener('click',go);
