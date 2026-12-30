@@ -217,6 +217,13 @@ window.openEditor=openEditor; window.closeEditor=closeEditor;
 function editorHtml(e){
   const m=e.mood||{}; const s=e.sleep||{}; const w=e.work||{}; const d=e.diet||{};
   return `
+  <div class="field smart-zone" id="focus_smart">
+    <span class="label">✨ 智能录入（说一段话，自动填写各项）</span>
+    ${micBar('smartInput')}
+    <textarea id="smartInput" placeholder="如：今天心情不错，工作了8小时开会和写文档，早上跑步30分钟，早餐燕麦粥午餐米饭晚餐火锅，喝了6杯水，昨晚睡了7小时，体重72.5公斤" style="min-height:72px"></textarea>
+    <button type="button" class="btn primary smart-go" onclick="smartFill()">识别并填写 ↑</button>
+    <div class="smart-result" id="smartResult"></div>
+  </div>
   <div class="field" id="focus_mood">
     <span class="label">心情</span>
     <div class="moods" id="moodRow"></div>
@@ -321,6 +328,139 @@ function micToggle(targetId){
     MIC_REC=null; MIC_TARGET=null;
   };
   rec.start();
+}
+
+/* ===========================================================
+   智能录入：自然语言 → 结构化字段
+   =========================================================== */
+function parseSmart(text){
+  const t=text.replace(/\s+/g,' ').trim();
+  const r={ mood:null, moodNote:'', sleepH:null, sleepQ:null, workH:null, workTasks:[], workSum:'',
+    exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, weight:null, note:'' };
+  if(!t) return r;
+  let used=[]; // 标记已消耗的文本片段，剩余作为笔记
+
+  // --- 心情 ---
+  // 用关键词表匹配
+  const MOOD_KW=[['愉悦|开心|高兴|快乐|很棒|超好|极佳|美滋滋|哈哈|😁|😄',5],
+    ['不错|挺好|还行|可以|良好|不错',4],
+    ['一般|普通|凑合|平淡|还行吧|没感觉',3],
+    ['低落|不好|糟糕|郁闷|烦躁|难受|心烦|累|疲惫|emo',2],
+    ['失落|很差|崩溃|抑郁|难受极|痛苦|丧',1]];
+  for(const [re,v] of MOOD_KW){ const m=t.match(re); if(m){ r.mood=v; r.moodNote=m[0]; break; } }
+
+  // --- 睡眠时长 ---
+  let sm=t.match(/睡(?:了|觉|眠)?\s*(\d+(?:\.\d+)?)\s*小时/) || t.match(/(\d+(?:\.\d+)?)\s*小时.*睡/) || t.match(/睡眠\s*(\d+(?:\.\d+)?)/);
+  if(sm){ r.sleepH=+sm[1]; used.push(sm[0]); }
+  // 睡眠质量
+  if(/睡(?:得|的).*(?:好|香|沉|踏实|不错)/.test(t)||/睡眠.*(?:好|优|佳)/.test(t)) r.sleepQ=4;
+  else if(/睡(?:得|的).*(?:一般|还行)/.test(t)) r.sleepQ=3;
+  else if(/睡(?:得|的).*(?:差|不好|浅|辗转|失眠|多梦|易醒)/.test(t)) r.sleepQ=2;
+
+  // --- 工作时长 ---
+  let wm=t.match(/(?:工作|上班|加班|工时|干活)[^0-9]*?(\d+(?:\.\d+)?)\s*小时/) || t.match(/(\d+(?:\.\d+)?)\s*小时.*(?:工作|上班|加班|干活)/);
+  if(!wm) wm=t.match(/加班\s*(\d+(?:\.\d+)?)\s*小时/);
+  if(wm){ r.workH=+wm[1]; used.push(wm[0]); }
+
+  // --- 工作任务/摘要 ---
+  let wt=t.match(/(?:主要|任务|做了|工作内容|内容)[是为：:\s]+([^，。；,;]{2,40})/);
+  if(wt){ r.workTasks=wt[1].split(/[、,，和及]/).map(s=>s.trim()).filter(Boolean); r.workSum=''; used.push(wt[0]); }
+  // 另一种：工作X小时后面紧跟的内容当摘要
+  let ws=t.match(/(?:工作|上班|加班)\s*\d+(?:\.\d+)?\s*小时[,，]?\s*([^，。；,;]{4,60})/);
+  if(ws && !r.workSum){ r.workSum=ws[1].trim(); used.push(ws[0]); }
+
+  // --- 运动 ---
+  const EX_MAP={'跑步|跑了个步|跑了|慢跑|跑步机':'跑步','快走|步行|走路|散步':'快走',
+    '骑行|骑车|自行车|单车':'骑行','游泳|游了':'游泳','力量|举铁|健身|撸铁|器械':'力量',
+    '羽毛球|篮球|足球|乒乓球|网球|球类|打球':'球类','瑜伽':'瑜伽','徒步|爬山|登山| hiking':'徒步',
+    '健身操|跳操|有氧|操课':'健身操','跳绳':'其他'};
+  // 按句分割来找运动
+  const segs=t.split(/[，。；,!！\n]+/);
+  for(const seg of segs){
+    for(const [re,type] of Object.entries(EX_MAP)){
+      const mm=seg.match(new RegExp(re));
+      if(mm){
+        const dm=seg.match(/(\d+)\s*(?:分钟|min|分\b)/);
+        if(dm){ r.exercise.push({type,min:+dm[1],note:''}); used.push(seg); }
+        else { // 没有分钟数的，尝试估算或记0
+          r.exercise.push({type,min:0,note:'时长未说明'}); used.push(seg);
+        }
+        break;
+      }
+    }
+  }
+
+  // --- 饮食 ---
+  const meals=[['breakfast','早餐|早饭|早上吃|早晨吃|早饭是'],['lunch','午餐|午饭|中午吃|午餐是'],
+    ['dinner','晚餐|晚饭|晚上吃|晚餐是'],['snacks','加餐|零食|下午茶|夜宵|点心']];
+  for(const [key,re] of meals){
+    const mm=t.match(new RegExp('(?:'+re+')[是为：:\s]+([^，。；,;]{2,30})'));
+    if(mm){ r.diet[key]=mm[1].trim(); used.push(mm[0]); }
+  }
+  // 紧凑写法：早餐XX午餐XX晚餐XX
+  const compact=t.match(/早餐\s*([^午晚加夜零，。;\s]{2,15})\s*午餐\s*([^晚加夜零，。;\s]{2,15})\s*晚餐\s*([^加夜零，。;\s]{2,15})/);
+  if(compact){ r.diet.breakfast=compact[1]; r.diet.lunch=compact[2]; r.diet.dinner=compact[3]; used.push(compact[0]); }
+
+  // --- 饮水 ---
+  let water=t.match(/(?:喝|饮水|喝水|饮水量)[^0-9]*?(\d+)\s*杯/) || t.match(/(\d+)\s*杯水/) || t.match(/(\d+)\s*杯.*水/);
+  if(water){ r.diet.water=+water[1]; used.push(water[0]); }
+
+  // --- 体重 ---
+  let wg=t.match(/(?:体重|称重|秤|称了)[^0-9]*?(\d+(?:\.\d+)?)\s*(公斤|kg|KG|斤)/)
+       || t.match(/(\d+(?:\.\d+)?)\s*(公斤|kg|KG)\b/)
+       || t.match(/(\d+(?:\.\d+)?)\s*(斤)(?=$|[，。；,\s])/);
+  if(wg){ let v=+wg[1]; const isJin=wg[2]==='斤'; if(isJin) v=v/2; r.weight=+v.toFixed(1); used.push(wg[0]); }
+
+  // --- 自由笔记（剩余内容） ---
+  let leftover=t;
+  for(const u of used){ leftover=leftover.replace(u,' '); }
+  leftover=leftover.replace(/[，。；,;:\s]+/g,' ').trim();
+  // 去掉过于碎片的词
+  if(leftover && leftover.length>=4) r.note=leftover;
+
+  return r;
+}
+
+function smartFill(){
+  const txt=$('#smartInput').value.trim();
+  if(!txt){ toast('请先输入一段话','err'); return; }
+  const r=parseSmart(txt);
+  const parts=[];
+  // 填心情
+  if(r.mood!=null){ EDITMOOD_V=r.mood; renderMood(r.mood); if(r.moodNote)$('#moodNote').value=r.moodNote; parts.push('心情 '+MOOD[r.mood-1][2]); }
+  // 填睡眠
+  if(r.sleepH!=null){ $('#sleepH').value=r.sleepH; parts.push('睡眠 '+r.sleepH+'h'); }
+  if(r.sleepQ!=null){ EDITSLEEP_Q=r.sleepQ; renderRate('sq',r.sleepQ); }
+  // 填工作
+  if(r.workH!=null){ $('#workH').value=r.workH; parts.push('工时 '+r.workH+'h'); }
+  if(r.workTasks.length){ $('#workT').value=r.workTasks.join(','); parts.push('任务 '+r.workTasks.length+'项'); }
+  if(r.workSum){ $('#workSum').value=r.workSum; }
+  // 填运动（追加到现有）
+  if(r.exercise.length){
+    for(const ex of r.exercise){ // 去重
+      if(!EDITOR_EX.some(x=>x.type===ex.type && x.min===ex.min)) EDITOR_EX.push(ex);
+    }
+    renderExList();
+    parts.push('运动 '+r.exercise.map(e=>e.type+(e.min?(' '+e.min+'分'):'')).join('、'));
+  }
+  // 填饮食
+  if(r.diet.breakfast){ $('#dietB').value=r.diet.breakfast; parts.push('早餐'); }
+  if(r.diet.lunch){ $('#dietL').value=r.diet.lunch; parts.push('午餐'); }
+  if(r.diet.dinner){ $('#dietD').value=r.diet.dinner; parts.push('晚餐'); }
+  if(r.diet.snacks){ $('#dietS').value=r.diet.snacks; }
+  if(r.diet.water){ $('#dietW').value=r.diet.water; parts.push('饮水 '+r.diet.water+'杯'); }
+  // 填体重
+  if(r.weight!=null){ $('#weight').value=r.weight; parts.push('体重 '+r.weight+'kg'); }
+  // 填笔记
+  if(r.note){ const fn=$('#freeNote'); fn.value=(fn.value?fn.value+'\n':'')+r.note; parts.push('笔记'); }
+
+  // 反馈
+  const res=$('#smartResult');
+  if(parts.length){ res.innerHTML='<span class="smart-ok">✅ 已识别并填写：'+parts.join(' · ')+'</span>'; toast('已填写 '+parts.length+' 项','ok'); }
+  else { res.innerHTML='<span class="smart-warn">⚠️ 未识别到结构化内容，可手动填写或调整说法</span>'; toast('未识别到内容，可手动填写','err'); }
+  // 滚动到第一个填好的字段
+  setTimeout(()=>{ const order=['moodRow','sleepH','workH','exList','dietB','weight','freeNote'];
+    for(const id of order){ const el=$('#'+id); if(el && (el.value || el.querySelector('.sel'))) { el.closest('.field')?.scrollIntoView({block:'center'}); break; } } },100);
 }
 
 function renderMood(v){ EDITMOOD_V=(v==null?null:+v); $('#moodRow').innerHTML=MOOD.map(o=>`<div class="mood-opt ${(''+EDITMOOD_V)==o[1]?'sel':''}" onclick="pickMood('${o[1]}')">${o[0]}</div>`).join(''); }
