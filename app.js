@@ -263,7 +263,11 @@ function editorHtml(e){
 }
 /* 语音输入条：micBar(targetId) 返回按钮 HTML，点击 toggle 录音 */
 function micBar(targetId){
-  if(!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) return '';
+  const ua=navigator.userAgent;
+  // 已知不支持 webkitSpeechRecognition 的国产浏览器，直接引导用输入法语音
+  const blocked=/HuaweiBrowser|Quark|UBrowser|MQQBrowser|QQBrowser|MetaSr|LBBROWSER|baiduboxapp|micromessenger/i.test(ua);
+  if(blocked) return `<div class="mic-bar"><span class="mic-hint">🎤 点输入框后用输入法的语音输入即可说话</span></div>`;
+  if(!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) return '<div class="mic-bar"><span class="mic-hint">🎤 点输入框后用输入法的语音输入即可说话</span></div>';
   return `<div class="mic-bar"><button type="button" class="mic-btn" data-mic="${targetId}"><span class="mic-i">🎤</span> 语音</button>
     <span class="mic-hint" data-hint="${targetId}">点一下说话，自动转文字追加</span></div>
     <div class="mic-trans" data-trans="${targetId}"></div>`;
@@ -306,7 +310,7 @@ function micToggle(targetId){
   };
   rec.onerror=(ev)=>{
     toast('语音识别出错：'+(ev.error||'未知'),'err');
-    if(ev.error==='not-allowed') toast('请在浏览器设置里允许麦克风权限','err');
+    if(ev.error==='not-allowed'||ev.error==='service-not-allowed') toast('本浏览器不支持语音识别，请点输入框后用输入法的🎤语音输入','err');
   };
   rec.onend=()=>{
     if(btn){ btn.classList.remove('rec'); btn.innerHTML='<span class="mic-i">🎤</span> 语音'; }
