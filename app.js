@@ -400,7 +400,7 @@ async function applyDrinkVoice(said, mode, date, tip){
   pushNow(); refreshCurrent();
 }
 window.drinkVoice=drinkVoice; window.applyDrinkVoice=applyDrinkVoice;
-function setDrinkVal(v){ const el=document.getElementById('drinkL'); if(el){ el.value=v; el.focus(); } }
+function setDrinkVal(v){ const el=document.getElementById('drinkL'); if(el){ el.value=v; el.focus(); drinkInputHint(); } }
 window.setDrinkVal=setDrinkVal;
 function compBar(e){
   const filled=[e.mood&&(e.mood.v!=null||e.mood.note)||e.note||e.photos?.length, e.work&&(e.work.hours||e.work.summary||e.work.tasks.length), e.exercise.length, (e.sleep&&(e.sleep.h!=null||e.sleep.q))||e.weight||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))].filter(Boolean).length;
@@ -610,10 +610,11 @@ function editorHtml(e, track){
     return `
     <div class="field">
       <span class="label">喝了几两</span>
-      <input type="number" min="0" step="0.5" id="drinkL" value="${cur}" placeholder="半斤 = 5 两，一斤 = 10 两；没喝填 0">
+      <input type="text" id="drinkL" autocomplete="off" autocapitalize="off" spellcheck="false" value="${cur}" placeholder="填数字（两）：5、7.5　也可以写：半斤、一斤半、三两" oninput="drinkInputHint()">
       <div class="chips">
-        ${[[1,'1两'],[2,'2两'],[3,'3两'],[5,'半斤'],[8,'8两'],[10,'1斤'],[0,'没喝']].map(([v,l])=>`<button type="button" onclick="setDrinkVal(${v})">${l}</button>`).join('')}
+        ${[[1,'1两'],[2,'2两'],[3,'3两'],[5,'半斤'],[8,'8两'],[10,'1斤'],[15,'1斤半'],[0,'没喝']].map(([v,l])=>`<button type="button" onclick="setDrinkVal(${v})">${l}</button>`).join('')}
       </div>
+      <div class="drink-tip" id="drinkHint"></div>
       <div class="mic-bar" style="margin-top:10px">
         <button type="button" class="vbtn" id="drinkVoiceBtnM" onclick="drinkVoice('modal')"><span class="mic-i">🎤</span> 语音记</button>
         <span class="mic-hint">说「喝了半斤」「八两白酒」，自动填数字</span>
@@ -650,7 +651,7 @@ function editorHtml(e, track){
     </div>
     <div class="field">
       <span class="label">喝酒（两）</span>
-      <input type="number" min="0" step="0.5" id="drinkL" value="${e.drink&&e.drink.liang?e.drink.liang:''}" placeholder="喝了几两填几两（半斤 = 5 两）；没喝留空">
+      <input type="text" id="drinkL" autocomplete="off" spellcheck="false" value="${e.drink&&e.drink.liang?e.drink.liang:''}" placeholder="数字（两）：5、7.5，或写 半斤 / 一斤半 / 三两；没喝留空" oninput="drinkInputHint()">
     </div>
     <div class="field">
       <span class="label">体重（kg）</span>
@@ -722,6 +723,26 @@ function micToggle(targetId){
 /* ===========================================================
    智能录入：自然语言 → 结构化字段
    =========================================================== */
+/* 「喝了几两」输入框 → 两：纯数字按两；带斤/两/半斤的说法交给 parseDrink；看不懂返回 NaN */
+function drinkInputToLiang(str){
+  const t=String(str==null?'':str).trim();
+  if(!t) return 0;
+  if(/^\d+(\.\d+)?$/.test(t)) return Math.round(+t*10)/10;
+  if(/^\.\d+$/.test(t)) return Math.round(+t*10)/10;
+  let dk=parseDrink(t) || parseDrink('喝了'+t);
+  if(dk && dk.liang!=null && isFinite(dk.liang)) return dk.liang;
+  return NaN;
+}
+function drinkInputHint(){
+  const el=document.getElementById('drinkL'), h=document.getElementById('drinkHint');
+  if(!el || !h) return;
+  const raw=(el.value||'').trim();
+  if(!raw){ h.textContent=''; return; }
+  const v=drinkInputToLiang(raw);
+  if(isNaN(v)){ h.textContent='看不懂「'+raw+'」：填数字（两），或写 半斤 / 一斤半 / 三两'; return; }
+  h.textContent='= '+v+' 两'+(v>=10?'（'+(Math.round(v/10*10)/10)+' 斤）':'')+(v===0?'（没喝）':'');
+}
+window.drinkInputToLiang=drinkInputToLiang; window.drinkInputHint=drinkInputHint;
 /* 从一段话里解析喝酒量（两）：返回 {liang, hit} 或 null */
 function parseDrink(text){
   const t=String(text||'');
@@ -973,14 +994,17 @@ async function saveEditor(){
     e._ts.exercise=Date.now();
   }
   if(track==='drink'){
-    e.drink={ liang: Math.max(0, r1(+val('drinkL')||0)), note: val('drinkNote')||'' };
+    const raw=val('drinkL')||'';
+    const lv=drinkInputToLiang(raw);
+    if(isNaN(lv)){ toast('看不懂「'+raw+'」：填数字（两），或写 半斤 / 一斤半 / 三两','err'); return; }
+    e.drink={ liang: Math.max(0, lv), note: val('drinkNote')||'' };
     e._ts.life=Date.now();
   }
   if(track==='life'){
     if(val('sleepH')!==undefined) e.sleep={ h:num('sleepH'), q:EDITSLEEP_Q };
     e.diet={ breakfast:val('dietB')||'', lunch:val('dietL')||'', dinner:val('dietD')||'', snacks:val('dietS')||'', water:+val('dietW')||0, note:val('dietN')||'' };
     if(val('weight')!==undefined) e.weight=num('weight');
-    if(val('drinkL')!==undefined) e.drink={ liang: Math.max(0, r1(+val('drinkL')||0)), note:(e.drink&&e.drink.note)||'' };
+    if(val('drinkL')!==undefined){ const lv=drinkInputToLiang(val('drinkL')); if(!isNaN(lv)) e.drink={ liang: Math.max(0, lv), note:(e.drink&&e.drink.note)||'' }; }
     e._ts.life=Date.now();
   }
 
