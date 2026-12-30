@@ -74,14 +74,30 @@ function yiJi(y,m,d){const g=(jdn(y,m,d)+49)%60;const yi=[],ji=[];for(let i=0;i<
 const QUOTES=['日日行，不怕千万里；常常做，不怕千万事。','不积跬步，无以至千里；不积小流，无以成江海。','今日事，今日毕。','千里之行，始于足下。','业精于勤，荒于嬉；行成于思，毁于随。','一寸光阴一寸金，寸金难买寸光阴。','路漫漫其修远兮，吾将上下而求索。','天行健，君子以自强不息。','地势坤，君子以厚德载物。','宝剑锋从磨砺出，梅花香自苦寒来。','少壮不努力，老大徒伤悲。','纸上得来终觉浅，绝知此事要躬行。','盛年不重来，一日难再晨。','莫等闲，白了少年头，空悲切。','勤能补拙，俭以养廉。','海纳百川，有容乃大。','静以修身，俭以养德。','锲而不舍，金石可镂。','工欲善其事，必先利其器。','三人行，必有我师焉。','学而不思则罔，思而不学则殆。','知之者不如好之者，好之者不如乐之者。','发奋识遍天下字，立志读尽人间书。','笨鸟先飞早入林。','世上无难事，只怕有心人。','有志者事竟成。','读书破万卷，下笔如有神。','黑发不知勤学早，白首方悔读书迟。','衣带渐宽终不悔，为伊消得人憔悴。','欲穷千里目，更上一层楼。'];
 function dailyQuote(y,m,d){return QUOTES[(jdn(y,m,d))%QUOTES.length];}
 
+/* ---------- 二十四节气（天文算法预计算，2024-2040） ---------- */
+const TERM_NAMES=['立春','雨水','惊蛰','春分','清明','谷雨','立夏','小满','芒种','夏至','小暑','大暑','立秋','处暑','白露','秋分','寒露','霜降','立冬','小雪','大雪','冬至','小寒','大寒'];
+const TERM_INFO={2024:'02-04,02-19,03-05,03-20,04-04,04-20,05-05,05-21,06-05,06-21,07-07,07-22,08-07,08-23,09-07,09-23,10-08,10-23,11-07,11-22,12-07,12-21,01-06,01-21',2025:'02-04,02-18,03-05,03-20,04-05,04-20,05-05,05-21,06-05,06-21,07-07,07-23,08-07,08-23,09-07,09-23,10-08,10-23,11-07,11-22,12-07,12-22,01-05,01-20',2026:'02-04,02-19,03-06,03-21,04-05,04-20,05-05,05-21,06-06,06-21,07-07,07-23,08-07,08-23,09-08,09-23,10-08,10-23,11-07,11-22,12-07,12-22,01-05,01-20',2027:'02-04,02-19,03-06,03-21,04-05,04-20,05-06,05-21,06-06,06-22,07-07,07-23,08-08,08-23,09-08,09-23,10-09,10-24,11-08,11-23,12-07,12-22,01-06,01-20',2028:'02-04,02-19,03-05,03-20,04-04,04-20,05-05,05-21,06-05,06-21,07-07,07-22,08-07,08-23,09-07,09-22,10-08,10-23,11-07,11-22,12-07,12-21,01-06,01-21',2029:'02-04,02-18,03-05,03-20,04-04,04-20,05-05,05-21,06-05,06-21,07-07,07-23,08-07,08-23,09-07,09-23,10-08,10-23,11-07,11-22,12-07,12-22,01-05,01-20',2030:'02-04,02-19,03-06,03-21,04-05,04-20,05-05,05-21,06-06,06-21,07-07,07-23,08-07,08-23,09-08,09-23,10-08,10-23,11-07,11-22,12-07,12-22,01-05,01-20',2031:'02-04,02-19,03-06,03-21,04-05,04-20,05-06,05-21,06-06,06-22,07-07,07-23,08-08,08-23,09-08,09-23,10-08,10-24,11-08,11-23,12-07,12-22,01-06,01-20',2032:'02-04,02-19,03-05,03-20,04-04,04-20,05-05,05-20,06-05,06-21,07-07,07-22,08-07,08-23,09-07,09-22,10-08,10-23,11-07,11-22,12-07,12-21,01-06,01-21',2033:'02-04,02-18,03-05,03-20,04-04,04-20,05-05,05-21,06-05,06-21,07-07,07-22,08-07,08-23,09-07,09-23,10-08,10-23,11-07,11-22,12-07,12-22,01-05,01-20',2034:'02-04,02-19,03-06,03-21,04-05,04-20,05-05,05-21,06-06,06-21,07-07,07-23,08-07,08-23,09-08,09-23,10-08,10-23,11-07,11-22,12-07,12-22,01-05,01-20',2035:'02-04,02-19,03-06,03-21,04-05,04-20,05-06,05-21,06-06,06-22,07-07,07-23,08-08,08-23,09-08,09-23,10-08,10-24,11-08,11-22,12-07,12-22,01-06,01-20',2036:'02-04,02-19,03-05,03-20,04-04,04-19,05-05,05-20,06-05,06-21,07-06,07-22,08-07,08-23,09-07,09-22,10-08,10-23,11-07,11-22,12-07,12-21,01-06,01-21',2037:'02-04,02-18,03-05,03-20,04-04,04-20,05-05,05-21,06-05,06-21,07-07,07-22,08-07,08-23,09-07,09-23,10-08,10-23,11-07,11-22,12-07,12-22,01-05,01-20',2038:'02-04,02-19,03-05,03-21,04-05,04-20,05-05,05-21,06-06,06-21,07-07,07-23,08-07,08-23,09-08,09-23,10-08,10-23,11-07,11-22,12-07,12-22,01-05,01-20',2039:'02-04,02-19,03-06,03-21,04-05,04-20,05-06,05-21,06-06,06-21,07-07,07-23,08-08,08-23,09-08,09-23,10-08,10-24,11-08,11-22,12-07,12-22,01-06,01-20',2040:'02-04,02-19,03-05,03-20,04-04,04-19,05-05,05-20,06-05,06-21,07-06,07-22,08-07,08-22,09-07,09-22,10-08,10-23,11-07,11-22,12-07,12-21,01-06,01-21'};
+function _termDates(y){ const s=TERM_INFO[y]; if(!s) return null; return s.split(',').map((v,i)=>({md:v,name:TERM_NAMES[i]})); }
+function termForDate(y,m,d){ const ts=_termDates(y); if(!ts) return null; const md=`${pad2(m)}-${pad2(d)}`; return ts.find(t=>t.md===md)?.name||null; }
+function termsInMonth(y,m){ const ts=_termDates(y); if(!ts) return {}; const r={}; for(const t of ts){ const [tm,td]=t.md.split('-'); if(+tm===m) r[+td]=t.name; } return r; }
+function nextTerm(y,m,d){
+  const tgt=parseYMD(`${y}-${pad2(m)}-${pad2(d)}`);
+  for(const yr of [y,y+1]){ const ts=_termDates(yr); if(!ts) continue;
+    for(const t of ts){ const [tm,td]=t.md.split('-'); const dt=new Date(yr,+tm-1,+td); if(dt>tgt) return {name:t.name,days:Math.round((dt-tgt)/86400000)}; } }
+  return null;
+}
+
 function almanacHtml(dateStr){
   const d=parseYMD(dateStr); const y=d.getFullYear(),m=d.getMonth()+1,dd=d.getDate();
   const l=solar2lunar(y,m,dd);
   if(!l) return '<div class="card almanac"><div class="section-title">📜 黄历</div><div class="small muted">农历2000年以前的日期暂不支持</div></div>';
   const gz=ganzhiYear(l.year), an=animalYear(l.year), gd=ganzhiDay(y,m,dd);
   const r=yiJi(y,m,dd); const q=dailyQuote(y,m,dd);
+  const term=termForDate(y,m,dd); const nt=term?null:nextTerm(y,m,dd);
+  const termLine=term?`今日节气 · <b>${term}</b>`:nt?`下一节气 · <b>${nt.name}</b>（${nt.days===0?'今天':nt.days+'天后'}）`:'';
   return `<div class="card almanac">
     <div class="alm-head"><span class="alm-lunar">${lunarStr(l)}</span><span class="alm-gz">${gz}年 · 属${an} · ${gd}日</span></div>
+    ${termLine?`<div class="alm-term">🌿 ${termLine}</div>`:''}
     <div class="alm-yj"><div class="alm-yi"><span class="yj-l">宜</span>${r.yi.map(s=>`<span class="yj-tag yi">${s}</span>`).join('')}</div><div class="alm-ji"><span class="yj-l">忌</span>${r.ji.map(s=>`<span class="yj-tag ji">${s}</span>`).join('')}</div></div>
     <div class="alm-quote">『${q}』</div>
   </div>`;
@@ -231,6 +247,7 @@ async function renderToday(){
     <div class="tracks">
       ${moodTile(e)} ${workTile(e)} ${exTile(e)} ${lifeTile(e)}
     </div>
+    ${await onThisDay(all,date)}
     ${await todayFooter(all)}
   `;
 }
@@ -239,6 +256,18 @@ function compBar(e){
   return `<div class="comp-bar"><span class="comp-label">今日记录</span><span class="comp-dots">${[0,1,2,3].map(i=>`<span class="comp-dot ${i<filled?'on':''}"></span>`).join('')}</span><span class="comp-count">${filled}/4</span></div>`;
 }
 function navDay(n){ const nd=addDays(STATE.date,n); if(nd>todayYMD()) return; STATE.date=nd; renderToday(); }
+async function onThisDay(all,date){
+  const d=parseYMD(date),m=d.getMonth(),dd=d.getDate(),y=d.getFullYear();
+  const past=Object.values(all).filter(e=>{ const ed=parseYMD(e.date); return ed.getMonth()===m&&ed.getDate()===dd&&ed.getFullYear()<y&&hasContent(e); })
+    .sort((a,b)=>b.date<a.date?-1:1);
+  if(!past.length) return '';
+  return `<div class="card onthisday">
+    <div class="section-title">📜 往年今日</div>
+    ${past.map(e=>{ const ey=parseYMD(e.date).getFullYear(); const me=MOOD.find(o=>o[1]==''+(e.mood?.v));
+      const snip=(e.mood?.note||e.note||e.work?.summary||'').slice(0,50);
+      return `<div class="otd-row" onclick="openEditor('${e.date}')"><span class="otd-yr">${ey}年</span><span class="otd-mood">${me?me[0]:''}</span><span class="otd-snip">${esc(snip)}${snip.length>=50?'…':''}</span></div>`; }).join('')}
+  </div>`;
+}
 function goToday(){ STATE.date=todayYMD(); renderToday(); }
 
 async function todayFooter(all){
@@ -774,14 +803,16 @@ async function renderHistory(){
   const first=new Date(y,m,1), lastD=new Date(y,m+1,0).getDate();
   const dow=first.getDay()===0?6:first.getDay()-1;
   let cells='';
+  const monthTerms=termsInMonth(y,m+1);
   for(let i=0;i<dow;i++) cells+='<div class="cal-cell empty"></div>';
   for(let d=1;d<=lastD;d++){ const ds=`${y}-${pad2(m+1)}-${pad2(d)}`; const e=all[ds]; const me=MOOD.find(o=>o[1]==''+(e?.mood?.v));
-    const hol=holidayFor(m+1,d); const isFuture=ds>todayYMD();
-    cells+=`<div class="cal-cell ${ds===todayYMD()?'today':''} ${e&&hasContent(e)?'has':''} ${hol?'is-hol':''} ${isFuture?'future':''}" ${isFuture?'':'onclick="openEditor(\''+ds+'\')"'} ${hol?`title="${hol}"`:''}>
-      ${hol?`<span class="cal-hol">${hol}</span>`:''}<span class="mood-e">${me?me[0]:''}</span><span class="dnum">${d}</span>${e&&hasContent(e)?'<span class="fill-dot"></span>':''}</div>`; }
+    const hol=holidayFor(m+1,d); const term=monthTerms[d]; const isFuture=ds>todayYMD();
+    const mc=e?.mood?.v!=null?MOOD_COLOR[e.mood.v]:'';
+    cells+=`<div class="cal-cell ${ds===todayYMD()?'today':''} ${e&&hasContent(e)?'has':''} ${hol||term?'is-hol':''} ${isFuture?'future':''}" ${mc?`style="background:linear-gradient(160deg,${mc}22,${mc}08)"`:''} ${isFuture?'':'onclick="openEditor(\''+ds+'\')"'} ${hol||term?`title="${hol||term}"`:''}>
+      ${hol?`<span class="cal-hol">${hol}</span>`:term?`<span class="cal-hol">${term}</span>`:''}<span class="mood-e">${me?me[0]:''}</span><span class="dnum">${d}</span>${e&&hasContent(e)?'<span class="fill-dot"></span>':''}</div>`; }
   // 本月节日列表
   let holList='';
-  for(let d=1;d<=lastD;d++){ const h=holidayFor(m+1,d); if(h){ const ds=`${y}-${pad2(m+1)}-${pad2(d)}`; const wk=['日','一','二','三','四','五','六'][new Date(y,m,d).getDay()]; holList+=`<div class="hol-item ${ds===todayYMD()?'today':''}"><span class="hol-date">${pad2(m+1)}/${pad2(d)} 周${wk}</span><span class="hol-name">${h}</span></div>`; } }
+  for(let d=1;d<=lastD;d++){ const h=holidayFor(m+1,d)||monthTerms[d]; if(h){ const ds=`${y}-${pad2(m+1)}-${pad2(d)}`; const wk=['日','一','二','三','四','五','六'][new Date(y,m,d).getDay()]; holList+=`<div class="hol-item ${ds===todayYMD()?'today':''}"><span class="hol-date">${pad2(m+1)}/${pad2(d)} 周${wk}</span><span class="hol-name">${h}</span></div>`; } }
   const ymLabel=`${y}年 ${m+1}月`;
   root.innerHTML=`
     <div class="cal-head">
@@ -929,6 +960,7 @@ async function renderStats(){
       <div class="chart">${moodBars(moodDist)}</div>
     </div>
     ${sleepQDist.some(v=>v)?`<div class="card"><div class="section-title">睡眠质量分布</div><div class="chart">${barChart(['差','中','良','好','优'].map((l,i)=>({l,v:sleepQDist[i]})))}</div></div>`:''}
+    ${lifeInsights(inRange)}
     ${weightVals.length>=2?`<div class="card"><div class="section-title">体重变化</div><div class="chart">${lineChart(weightVals.map(v=>({l:v.d.slice(5),v:v.w})), '#5b7a83','kg')}</div>
       <div class="small muted" style="margin-top:6px">${weightVals[0].w} → ${weightVals.at(-1).w} kg （${(weightVals.at(-1).w-weightVals[0].w>=0?'+':'')+(weightVals.at(-1).w-weightVals[0].w).toFixed(1)}）</div></div>`:''}
   `;
@@ -942,6 +974,25 @@ function computeStreak(all){
   if(!all[cur]||!hasContent(all[cur])) cur=addDays(cur,-1);
   while(all[cur]&&hasContent(all[cur])){ streak++; cur=addDays(cur,-1); }
   return streak;
+}
+function lifeInsights(arr){
+  const withMood=arr.filter(e=>e.mood?.v!=null);
+  if(withMood.length<4) return '';
+  const rows=[];
+  // 睡眠 vs 心情
+  const goodSleep=withMood.filter(e=>e.sleep?.h>=7), poorSleep=withMood.filter(e=>e.sleep?.h!=null&&e.sleep.h<6);
+  if(goodSleep.length>=2&&poorSleep.length>=2){
+    const g=avg(goodSleep.map(e=>e.mood.v)), p=avg(poorSleep.map(e=>e.mood.v));
+    if(Math.abs(g-p)>=0.3) rows.push(`睡眠≥7h的日子平均心情 <b>${g.toFixed(1)}</b>，不足6h的日子 <b>${p.toFixed(1)}</b>`);
+  }
+  // 运动 vs 心情
+  const exMood=withMood.filter(e=>e.exercise?.length), noExMood=withMood.filter(e=>!e.exercise?.length);
+  if(exMood.length>=2&&noExMood.length>=2){
+    const e=avg(exMood.map(x=>x.mood.v)), n=avg(noExMood.map(x=>x.mood.v));
+    if(Math.abs(e-n)>=0.3) rows.push(`运动的日子平均心情 <b>${e.toFixed(1)}</b>，未运动的日子 <b>${n.toFixed(1)}</b>`);
+  }
+  if(!rows.length) return '';
+  return `<div class="card insight"><div class="section-title">💡 生活洞察</div>${rows.map(r=>`<div class="insight-row">${r}</div>`).join('')}</div>`;
 }
 function bucketize(inRange, R){
   const buckets=[];
