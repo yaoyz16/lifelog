@@ -18,6 +18,15 @@ const b64dec = b => decodeURIComponent(escape(atob(b)));
 const esc = s => (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const avg = a => a.length ? a.reduce((x,y)=>x+(+y||0),0)/a.length : null;
 const cnNum = n => '零一二三四五六七八九十'.split('')[n] || n;
+/* ISO 周号：周一为一周起点，跨年周归入其周四所在年份（ISO 8601） */
+function isoWeek(d){
+  const t=new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day=t.getUTCDay()||7;
+  t.setUTCDate(t.getUTCDate()+4-day);
+  const y=t.getUTCFullYear();
+  const jan1=new Date(Date.UTC(y,0,1));
+  return { year:y, week:Math.ceil((((t-jan1)/86400000)+1)/7) };
+}
 const MOOD = [['😔','1','失落'],['😕','2','低落'],['😐','3','平静'],['🙂','4','不错'],['😄','5','愉悦']];
 const EX_TYPES = ['跑步','快走','骑行','游泳','力量','羽毛球','篮球','足球','瑜伽','徒步','健身操','其他'];
 const MOOD_COLOR = {1:'#9a8d78',2:'#c2a07a',3:'#d2c5a8',4:'#e0a93b',5:'#c2553b'};
@@ -247,9 +256,72 @@ async function renderToday(){
     <div class="tracks">
       ${moodTile(e)} ${workTile(e)} ${exTile(e)} ${lifeTile(e)}
     </div>
+    ${drinkCard(e, all)}
     ${await onThisDay(all,date)}
     ${await todayFooter(all)}
   `;
+}
+/* ----- 喝酒：按天记「两」，可汇总 ----- */
+const DRINK_STEP=[1,2,5];           // 快捷加：1两 / 2两 / 5两（半斤）
+const LIANG_JIN=10;                  // 1 斤 = 10 两
+function drinkVal(e){ return +(e?.drink?.liang||0) || 0; }
+function r1(v){ return Math.round(v*10)/10; }
+function drinkSumIn(all, from, to){
+  let n=0;
+  for(const e of Object.values(all)){ if(e.date>=from && e.date<=to) n+=drinkVal(e); }
+  return r1(n);
+}
+function lastDrinkDate(all){
+  const ds=Object.values(all).filter(e=>drinkVal(e)>0).map(e=>e.date).sort();
+  return ds.length?ds[ds.length-1]:null;
+}
+function liangNote(v){ return v>=LIANG_JIN ? `（${r1(v/LIANG_JIN)} 斤）` : ''; }
+function drinkCard(e, all){
+  const date=STATE.date, d=parseYMD(date), today=todayYMD();
+  const dow=d.getDay()===0?6:d.getDay()-1;
+  const ws=addDaysD(d,-dow), we=addDaysD(ws,6);
+  const ms=new Date(d.getFullYear(), d.getMonth(), 1), me=new Date(d.getFullYear(), d.getMonth()+1, 0);
+  const cur=r1(drinkVal(e));
+  const wk=drinkSumIn(all, ymd(ws), ymd(we));
+  const mo=drinkSumIn(all, ymd(ms), ymd(me));
+  const ld=lastDrinkDate(all);
+  let lastTxt='还没有记录';
+  if(ld){
+    const diff=Math.round((parseYMD(today)-parseYMD(ld))/86400000);
+    lastTxt = diff===0 ? '今天' : diff===1 ? '昨天' : `${diff} 天前`;
+  }
+  const ldTxt = ld ? `${ld.slice(5).replace('-','/')} · ${r1(drinkVal(all[ld]))} 两` : '';
+  return `<div class="card drink-card">
+    <div class="drink-head">
+      <div class="section-title" style="margin:0">🍺 喝酒</div>
+      <span class="drink-today">${date===today?'今天':date.slice(5).replace('-','/')}：<b>${cur?cur+' 两':'没喝'}</b></span>
+    </div>
+    <div class="drink-stats">
+      <div><b>${wk}</b><span>本周（两）</span></div>
+      <div><b>${mo}</b><span>本月（两）</span></div>
+      <div><b>${ld?ld.slice(5).replace('-','/'):'—'}</b><span>${ld?'最近一次 · '+lastTxt:'还没有记录'}</span></div>
+    </div>
+    <div class="drink-acts">
+      ${DRINK_STEP.map((v,i)=>`<button type="button" onclick="addDrink('${date}',${v})" title="加 ${v} 两${v===5?'（半斤）':''}">${['＋1 两','＋2 两','＋半斤'][i]}</button>`).join('')}
+    </div>
+    <div class="drink-acts" style="margin-top:8px">
+      <button type="button" class="ghost" onclick="openEditor('${date}','life')">改数量 / 备注</button>
+      ${cur>0?`<button type="button" class="ghost" onclick="addDrink('${date}',-1)">－ 1 两</button><button type="button" class="ghost" onclick="addDrink('${date}',-999)">清零</button>`:''}
+    </div>
+    <div class="drink-last">${ld?`最近一次 ${ldTxt} · `:''}半斤 = 5 两，一斤 = 10 两</div>
+  </div>`;
+}
+async function addDrink(date, delta){
+  const prev=await dbGet(date);
+  const e=prev?JSON.parse(JSON.stringify(prev)):blankEntry(date);
+  if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
+  const cur=drinkVal(e);
+  const liang=delta<=-999 ? 0 : Math.max(0, r1(cur+delta));
+  e.drink={ liang, note:(e.drink&&e.drink.note)||'' };
+  e.updatedAt=Date.now(); e._ts.life=Date.now();
+  if(hasContent(e)) await dbPut(e); else await dbDel(date);
+  toast(liang>0?`已记：${liang} 两${liangNote(liang)}`:'已清零','ok');
+  pushNow(); refreshCurrent();
 }
 function compBar(e){
   const filled=[e.mood&&(e.mood.v!=null||e.mood.note)||e.note||e.photos?.length, e.work&&(e.work.hours||e.work.summary||e.work.tasks.length), e.exercise.length, (e.sleep&&(e.sleep.h!=null||e.sleep.q))||e.weight||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))].filter(Boolean).length;
@@ -307,9 +379,9 @@ async function todayFooter(all){
   </div>`;
 }
 
-function blankEntry(date){ return { date, updatedAt:0, _ts:{mood:0,work:0,exercise:0,life:0}, mood:{v:null,note:''}, sleep:{h:null,q:null}, work:{hours:null,tasks:[],summary:''}, exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, weight:null, note:'', tags:[] }; }
+function blankEntry(date){ return { date, updatedAt:0, _ts:{mood:0,work:0,exercise:0,life:0}, mood:{v:null,note:''}, sleep:{h:null,q:null}, work:{hours:null,tasks:[],summary:''}, exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, drink:{liang:0}, weight:null, note:'', tags:[] }; }
 /* 模块级合并：各模块独立比较时间戳，各自取更新的版本 */
-const MOD_FIELDS={mood:['mood','note','photos'],work:['work'],exercise:['exercise'],life:['sleep','diet','weight']};
+const MOD_FIELDS={mood:['mood','note','photos'],work:['work'],exercise:['exercise'],life:['sleep','diet','drink','weight']};
 function modTs(e,m){ return e._ts?.[m] ?? e.updatedAt ?? 0; }
 function mergeEntries(loc,rem){
   if(!loc) return rem; if(!rem) return loc;
@@ -325,7 +397,7 @@ function mergeEntries(loc,rem){
   out._changed=changed;
   return out;
 }
-function hasContent(e){ return (e.mood&&(e.mood.v!=null||e.mood.note))||(e.sleep&&(e.sleep.h!=null||e.sleep.q))||(e.work&&(e.work.hours||e.work.summary||e.work.tasks.length))||e.exercise.length||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))||e.weight||e.note||(e.photos&&e.photos.length); }
+function hasContent(e){ return (e.mood&&(e.mood.v!=null||e.mood.note))||(e.sleep&&(e.sleep.h!=null||e.sleep.q))||(e.work&&(e.work.hours||e.work.summary||e.work.tasks.length))||e.exercise.length||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))||(e.drink&&e.drink.liang>0)||e.weight||e.note||(e.photos&&e.photos.length); }
 
 function moodTile(e){
   const m=MOOD.find(x=>x[1]==''+(e.mood?.v));
@@ -356,6 +428,7 @@ function lifeTile(e){
   const meals=[d.breakfast,d.lunch,d.dinner].filter(Boolean);
   if(meals.length) parts.push(`三餐 ${meals.length}/3`);
   if(d.water) parts.push(`水 ${d.water}杯`);
+  if(e.drink&&e.drink.liang) parts.push(`酒 ${e.drink.liang} 两`);
   if(e.weight) parts.push(`<span class="quant">${e.weight}</span>kg`);
   return tile('t-life','居','起居', parts.length?parts.join(' · '):empt('睡眠·饮食·体重'),'life');
 }
@@ -475,6 +548,10 @@ function editorHtml(e, track){
       </div>
     </div>
     <div class="field">
+      <span class="label">喝酒（两）</span>
+      <input type="number" min="0" step="0.5" id="drinkL" value="${e.drink&&e.drink.liang?e.drink.liang:''}" placeholder="喝了几两填几两（半斤 = 5 两）；没喝留空">
+    </div>
+    <div class="field">
       <span class="label">体重（kg）</span>
       <input type="number" step="0.1" min="0" id="weight" value="${e.weight??''}" placeholder="如 72.5">
     </div>`;
@@ -544,10 +621,24 @@ function micToggle(targetId){
 /* ===========================================================
    智能录入：自然语言 → 结构化字段
    =========================================================== */
+/* 从一段话里解析喝酒量（两）：返回 {liang} 或 null */
+function parseDrink(text){
+  const t=String(text||'');
+  if(!/酒/.test(t)) return null;                                   // 没提酒就不算
+  if(/没喝|没喝酒|没饮酒|不喝|戒酒|禁酒/.test(t)) return { liang:0 };
+  const cn={'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
+  const num=s=> /^\d/.test(s) ? +s : (cn[s]||0);
+  if(/半斤/.test(t)) return { liang:5 };
+  let m=t.match(/(\d+(?:\.\d+)?|[一两二三四五六七八九十])\s*斤半?/);
+  if(m) return { liang: Math.round(num(m[1])*10*10)/10 };
+  m=t.match(/(\d+(?:\.\d+)?|[一两二三四五六七八九十])\s*两/);
+  if(m) return { liang: Math.round(num(m[1])*10)/10 };
+  return null;                                                     // 只说了喝酒没说量，不瞎填
+}
 function parseSmart(text){
   const t=text.replace(/\s+/g,' ').trim();
   const r={ mood:null, moodNote:'', sleepH:null, sleepQ:null, workH:null, workTasks:[], workSum:'',
-    exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, weight:null, note:'' };
+    exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, weight:null, drink:null, note:'' };
   if(!t) return r;
   let used=[]; // 标记已消耗的文本片段，剩余作为笔记
 
@@ -625,6 +716,10 @@ function parseSmart(text){
   let water=t.match(/(?:喝|饮水|喝水|饮水量)[^0-9]*?(\d+)\s*杯/) || t.match(/(\d+)\s*杯水/) || t.match(/(\d+)\s*杯.*水/);
   if(water){ r.diet.water=+water[1]; used.push(water[0]); }
 
+  // --- 喝酒 ---
+  const dk=parseDrink(t);
+  if(dk){ r.drink=dk.liang; }
+
   // --- 体重 ---
   let wg=t.match(/(?:体重|称重|秤|称了)[^0-9]*?(\d+(?:\.\d+)?)\s*(公斤|kg|KG|斤)/)
        || t.match(/(\d+(?:\.\d+)?)\s*(公斤|kg|KG)\b/)
@@ -665,12 +760,13 @@ function smartSave(){
     if(r.diet.snacks) e.diet.snacks=r.diet.snacks;
     if(r.diet.water){ e.diet.water=r.diet.water; parts.push('饮水 '+r.diet.water+'杯'); }
     if(r.weight!=null){ e.weight=r.weight; parts.push('体重 '+r.weight+'kg'); }
+    if(r.drink!=null){ e.drink={ n:0, liang:r.drink }; parts.push('喝酒 '+r.drink+'两'); }
     if(r.note){ e.note=(e.note?e.note+'\n':'')+r.note; parts.push('笔记'); }
     e.date=EDIT_DATE; e.updatedAt=Date.now();
     if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
     if(r.workH!=null||r.workTasks.length||r.workSum) e._ts.work=Date.now();
     if(r.exercise.length) e._ts.exercise=Date.now();
-    if(r.sleepH!=null||r.sleepQ!=null||r.diet.breakfast||r.diet.lunch||r.diet.dinner||r.diet.water||r.weight!=null) e._ts.life=Date.now();
+    if(r.sleepH!=null||r.sleepQ!=null||r.diet.breakfast||r.diet.lunch||r.diet.dinner||r.diet.water||r.weight!=null||r.drink!=null) e._ts.life=Date.now();
     if(r.mood!=null||r.note) e._ts.mood=Date.now();
     if(parts.length){
       await dbPut(e);
@@ -771,6 +867,7 @@ async function saveEditor(){
     if(val('sleepH')!==undefined) e.sleep={ h:num('sleepH'), q:EDITSLEEP_Q };
     e.diet={ breakfast:val('dietB')||'', lunch:val('dietL')||'', dinner:val('dietD')||'', snacks:val('dietS')||'', water:+val('dietW')||0, note:val('dietN')||'' };
     if(val('weight')!==undefined) e.weight=num('weight');
+    if(val('drinkL')!==undefined) e.drink={ liang: Math.max(0, r1(+val('drinkL')||0)), note:(e.drink&&e.drink.note)||'' };
     e._ts.life=Date.now();
   }
 
@@ -787,7 +884,7 @@ async function deleteEditor(){
   if(track==='mood'){ e.mood={v:null,note:''}; e.note=''; e.photos=undefined; e._ts=e._ts||{}; e._ts.mood=Date.now(); }
   if(track==='work'){ e.work={hours:null,tasks:[],summary:''}; e._ts=e._ts||{}; e._ts.work=Date.now(); }
   if(track==='exercise'){ e.exercise=[]; e._ts=e._ts||{}; e._ts.exercise=Date.now(); }
-  if(track==='life'){ e.sleep={h:null,q:null}; e.diet={breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}; e.weight=null; e._ts=e._ts||{}; e._ts.life=Date.now(); }
+  if(track==='life'){ e.sleep={h:null,q:null}; e.diet={breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}; e.drink={liang:0}; e.weight=null; e._ts=e._ts||{}; e._ts.life=Date.now(); }
   e.updatedAt=Date.now(); if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
   if(hasContent(e)){ await dbPut(e); toast(`已清除${TRACK_NAMES[track]}内容`,'ok'); }
   else { await dbDel(EDIT_DATE); toast('当日已无内容，记录已清空','ok'); }
@@ -808,8 +905,9 @@ async function renderHistory(){
   for(let d=1;d<=lastD;d++){ const ds=`${y}-${pad2(m+1)}-${pad2(d)}`; const e=all[ds]; const me=MOOD.find(o=>o[1]==''+(e?.mood?.v));
     const hol=holidayFor(m+1,d); const term=monthTerms[d]; const isFuture=ds>todayYMD();
     const mc=e?.mood?.v!=null?MOOD_COLOR[e.mood.v]:'';
+    const hasD=drinkVal(e)>0;
     cells+=`<div class="cal-cell ${ds===todayYMD()?'today':''} ${e&&hasContent(e)?'has':''} ${hol||term?'is-hol':''} ${isFuture?'future':''}" ${mc?`style="background:linear-gradient(160deg,${mc}22,${mc}08)"`:''} ${isFuture?'':'onclick="openEditor(\''+ds+'\')"'} ${hol||term?`title="${hol||term}"`:''}>
-      ${hol?`<span class="cal-hol">${hol}</span>`:term?`<span class="cal-hol">${term}</span>`:''}<span class="mood-e">${me?me[0]:''}</span><span class="dnum">${d}</span>${e&&hasContent(e)?'<span class="fill-dot"></span>':''}</div>`; }
+      <span class="dnum">${d}${hasD?'<i class="drink-dot" title="有喝酒"></i>':''}</span>${me?`<span class="mood-e">${me[0]}</span>`:''}${hol||term?`<span class="cal-hol">${hol||term}</span>`:''}${e&&hasContent(e)?'<span class="fill-dot"></span>':''}</div>`; }
   // 本月节日列表
   let holList='';
   for(let d=1;d<=lastD;d++){ const h=holidayFor(m+1,d)||monthTerms[d]; if(h){ const ds=`${y}-${pad2(m+1)}-${pad2(d)}`; const wk=['日','一','二','三','四','五','六'][new Date(y,m,d).getDay()]; holList+=`<div class="hol-item ${ds===todayYMD()?'today':''}"><span class="hol-date">${pad2(m+1)}/${pad2(d)} 周${wk}</span><span class="hol-name">${h}</span></div>`; } }
@@ -825,6 +923,7 @@ async function renderHistory(){
     <div id="calContent">
     <div class="card" style="padding:14px">
       <div class="cal-grid">${['一','二','三','四','五','六','日'].map(w=>`<div class="cal-dow">${w}</div>`).join('')}${cells}</div>
+      <div class="cal-legend"><span><i style="background:var(--sage)"></i>有记录</span><span><i style="background:var(--gold)"></i>喝酒</span><span><i style="background:var(--clay)"></i>今天</span></div>
     </div>
     ${holList?`<div class="card" style="margin-top:14px"><div class="section-title">📅 本月节日</div><div class="hol-list">${holList}</div></div>`:''}
     <div class="card" style="margin-top:14px">
@@ -881,9 +980,8 @@ function periodRange(period, off=0){
     const d=addDaysD(today, off*7);
     const dow=d.getDay()===0?6:d.getDay()-1;
     const start=addDaysD(d,-dow), end=addDaysD(start,6);
-    const jan1=new Date(start.getFullYear(),0,1);
-    const wk=Math.ceil(((start-jan1)/86400000)+jan1.getDay()/7+1);
-    return {start,end,label:`${start.getFullYear()}年 第${wk}周`, sub:`${ymd(start)} ~ ${ymd(end)}`, type:'day'};
+    const iw=isoWeek(start);
+    return {start,end,label:`${iw.year}年 第${iw.week}周`, sub:`${ymd(start)} ~ ${ymd(end)}`, type:'day'};
   }
   if(period==='month'){
     const y=today.getFullYear(), m=today.getMonth()+off;
@@ -908,9 +1006,13 @@ async function renderStats(){
   const logged=inRange.length;
   const moodAvg=avg(inRange.map(e=>e.mood?.v).filter(v=>v!=null));
   const sleepAvg=avg(inRange.map(e=>e.sleep?.h).filter(v=>v!=null));
-  const workTotal=inRange.reduce((s,e)=>s+(+e.work?.hours||0),0);
+  const workTotal=r1(inRange.reduce((s,e)=>s+(+e.work?.hours||0),0));
   const exDays=inRange.filter(e=>(e.exercise||[]).length).length;
   const exMin=inRange.reduce((s,e)=>s+e.exercise.reduce((a,x)=>a+(+x.min||0),0),0);
+  const drinkTotal=r1(inRange.reduce((s,e)=>s+drinkVal(e),0));
+  const drinkDays=inRange.filter(e=>drinkVal(e)>0).length;
+  const drinkRows=inRange.filter(e=>drinkVal(e)>0).map(e=>({date:e.date,liang:drinkVal(e)})).sort((a,b)=>b.date.localeCompare(a.date));
+  const maxLi=drinkRows.reduce((m,r)=>Math.max(m,r.liang),0);
   const weightVals=inRange.filter(e=>e.weight).map(e=>({d:e.date,w:e.weight}));
   const streak=computeStreak(all);
   const buckets=bucketize(inRange, R);
@@ -935,8 +1037,9 @@ async function renderStats(){
       ${kpi('记录天数', logged, '天', logged?'kpi-accent':'muted')}
       ${kpi('平均心情', moodAvgStr, '', moodAvg!=null?'kpi-accent':'muted')}
       ${kpi('平均睡眠', sleepAvg!=null?sleepAvg.toFixed(1):'—', '小时', sleepAvg!=null?'kpi-accent':'muted')}
-      ${kpi('工作时长', workTotal, '小时', workTotal?'':'muted')}
+      ${kpi('工作时长', r1(workTotal), '小时', workTotal?'':'muted')}
       ${kpi('运动天数', exDays, `天/${exMin}分`, exDays?'kpi-accent':'muted')}
+      ${kpi('喝酒', drinkTotal, `两/${drinkDays}天`, drinkTotal?'kpi-accent':'muted')}
       ${kpi('连续记录', streak, '天', streak?'kpi-accent':'muted')}
     </div>
     <div class="card" style="margin-top:14px">
@@ -951,6 +1054,15 @@ async function renderStats(){
       <div class="section-title">${bucketLabel(R)} · 运动时长（分钟）</div>
       <div class="chart">${barChart(buckets.map(b=>({l:b.label,v:b.ex})))}</div>
     </div>
+    <div class="card">
+      <div class="section-title">${bucketLabel(R)} · 喝酒（两）</div>
+      ${drinkTotal?`<div class="chart">${barChart(buckets.map(b=>({l:b.label,v:b.drink||0})))}</div>`:'<div class="note-empty">这段时间还没有喝酒记录</div>'}
+    </div>
+    ${drinkRows.length?`<div class="card">
+      <div class="section-title">喝酒明细 · 几月几号 几两</div>
+      <div class="drink-list">${drinkRows.map(r=>`<div class="drink-row"><span class="dl-date">${Number(r.date.slice(5,7))}月${Number(r.date.slice(8,10))}日 周${'日一二三四五六'[new Date(r.date+'T00:00:00').getDay()]}</span><span class="dl-bar"><i style="width:${Math.max(6,Math.round(r.liang/maxLi*100))}%"></i></span><span class="dl-val">${r.liang} 两${liangNote(r.liang)}</span></div>`).join('')}</div>
+      <div class="drink-total">合计 <b>${drinkTotal}</b> 两${liangNote(drinkTotal)} · ${drinkDays} 天有喝 · 最多一天 ${maxLi} 两</div>
+    </div>`:''}
     <div class="card">
       <div class="section-title">运动类型分布</div>
       <div class="chart">${donut(exByType)}</div>
@@ -996,20 +1108,20 @@ function lifeInsights(arr){
 }
 function bucketize(inRange, R){
   const buckets=[];
+  const dn = arr => r1(arr.reduce((s,e)=>s+drinkVal(e),0));
   if(R.type==='day'){
     let d=new Date(R.start);
     while(d<=R.end){ const ds=ymd(d); const day=inRange.filter(e=>e.date===ds);
-      buckets.push({label:'日'+'一二三四五六日'[d.getDay()], work:day.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(day), ex:sumEx(day), date:ds}); d=addDaysD(d,1); }
+      buckets.push({label:'日'+'一二三四五六日'[d.getDay()], work:day.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(day), ex:sumEx(day), drink:dn(day), date:ds}); d=addDaysD(d,1); }
   } else if(R.type==='week'){
     let d=new Date(R.start);
     while(d<=R.end){ const we=addDaysD(d,6); const wk=inRange.filter(e=>{const x=parseYMD(e.date);return x>=d&&x<=we;});
-      const jan1=new Date(d.getFullYear(),0,1);
-      const wn=Math.ceil(((d-jan1)/86400000)+jan1.getDay()/7+1);
-      buckets.push({label:`W${wn}`, work:wk.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(wk), ex:sumEx(wk)}); d=addDaysD(d,7); }
+      const wn=isoWeek(d).week;
+      buckets.push({label:`W${wn}`, work:wk.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(wk), ex:sumEx(wk), drink:dn(wk)}); d=addDaysD(d,7); }
   } else {
     let d=new Date(R.start);
     while(d<=R.end){ const me=new Date(d.getFullYear(),d.getMonth()+1,0); const mo=inRange.filter(e=>{const x=parseYMD(e.date);return x>=d&&x<=me;});
-      buckets.push({label:`${d.getMonth()+1}月`, work:mo.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(mo), ex:sumEx(mo)}); d=new Date(d.getFullYear(),d.getMonth()+1,1); }
+      buckets.push({label:`${d.getMonth()+1}月`, work:mo.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(mo), ex:sumEx(mo), drink:dn(mo)}); d=new Date(d.getFullYear(),d.getMonth()+1,1); }
   }
   return buckets;
 }
