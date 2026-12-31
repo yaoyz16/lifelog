@@ -183,10 +183,49 @@ function dbAllMap(){ return dbAll().then(a=>{ const m={}; a.forEach(e=>m[e.date]
 /* ---------- 设置 ---------- */
 const LS_KEY='lifelog.settings';
 let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:''}, theme:'light', pass:'', anniv:[], habits:[], habitLog:{} };
-function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); if(s.sync) for(const k in s.sync) if(s.sync[k]) SET.sync[k]=s.sync[k]; if(s.theme)SET.theme=s.theme; if(s.pass)SET.pass=s.pass; if(s.anniv)SET.anniv=s.anniv; if(s.habits)SET.habits=s.habits; if(s.habitLog)SET.habitLog=s.habitLog; }catch(e){} }
-function saveSet(){ localStorage.setItem(LS_KEY, JSON.stringify({sync:SET.sync, theme:SET.theme, pass:SET.pass, anniv:SET.anniv||[], habits:SET.habits||[], habitLog:SET.habitLog||{}})); }
+function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}');
+  if(s.sync){ /* 令牌不从这里加载明文，只加载非敏感字段 + 密文 */
+    SET.sync.owner=s.sync.owner||''; SET.sync.repo=s.sync.repo||'';
+    SET.sync.branch=s.sync.branch||'main'; SET.sync.path=s.sync.path||'data/lifelog.json';
+    SET.sync.token=''; /* 明文令牌只在解锁后从密文解出，放内存 */
+    SET.sync._tokenEnc=s.sync._tokenEnc||s.sync.tokenEnc||'';
+  }
+  if(s.theme)SET.theme=s.theme; if(s.pass)SET.pass=s.pass; if(s.anniv)SET.anniv=s.anniv; if(s.habits)SET.habits=s.habits; if(s.habitLog)SET.habitLog=s.habitLog; }catch(e){} }
+function saveSet(){
+  /* 令牌明文不写入 localStorage；只写密文（_tokenEnc） */
+  const syncSafe={owner:SET.sync.owner, repo:SET.sync.repo, branch:SET.sync.branch, path:SET.sync.path, _tokenEnc:SET.sync._tokenEnc||''};
+  localStorage.setItem(LS_KEY, JSON.stringify({sync:syncSafe, theme:SET.theme, pass:SET.pass, anniv:SET.anniv||[], habits:SET.habits||[], habitLog:SET.habitLog||{}}));
+}
 /* 简易 SHA-256（密码哈希，不存明文） */
 async function sha256(s){ const buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join(''); }
+/* 令牌加密存储：AES-GCM + PBKDF2，密钥从用户密码派生。
+   localStorage 只存密文，XSS 拿到也无法直接使用。
+   解密需要用户输入正确密码解锁后才进行。 */
+const _SALT='lifelog-v1-salt';
+async function deriveKey(password){
+  const km=await crypto.subtle.importKey('raw', new TextEncoder().encode(password), {name:'PBKDF2'}, false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt:new TextEncoder().encode(_SALT), iterations:100000, hash:'SHA-256'}, km, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+}
+async function encryptToken(token, password){
+  if(!token||!password) return '';
+  const key=await deriveKey(password);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const enc=await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, new TextEncoder().encode(token));
+  const combined=new Uint8Array(iv.length+enc.byteLength);
+  combined.set(iv); combined.set(new Uint8Array(enc), iv.length);
+  return btoa(String.fromCharCode(...combined));
+}
+async function decryptToken(encStr, password){
+  if(!encStr||!password) return '';
+  try{
+    const combined=Uint8Array.from(atob(encStr), c=>c.charCodeAt(0));
+    const iv=combined.slice(0,12), data=combined.slice(12);
+    const key=await deriveKey(password);
+    const dec=await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, data);
+    return new TextDecoder().decode(dec);
+  }catch(e){ return ''; }
+}
+let _passAttempts=0; // 密码错误计数
 
 /* ---------- 跨视图状态 ---------- */
 const STATE={ view:'today', date:todayYMD(), histYear:new Date().getFullYear(), histMonth:new Date().getMonth(),
@@ -1778,7 +1817,13 @@ function renderSettings(){
 async function saveSync(){
   SET.sync.owner=$('#s_owner').value.trim(); SET.sync.repo=$('#s_repo').value.trim();
   SET.sync.branch=$('#s_branch').value.trim()||'main'; SET.sync.path=$('#s_path').value.trim()||'data/lifelog.json';
-  SET.sync.token=$('#s_token').value.trim(); saveSet(); toast('已保存配置','ok'); renderSettings();
+  const tok=$('#s_token').value.trim();
+  if(tok){ /* 有令牌输入 → 加密后存储 */
+    const pwd=sessionStorage.getItem('lf_pwd')||'';
+    if(pwd){ SET.sync.token=tok; SET.sync._tokenEnc=await encryptToken(tok, pwd); }
+    else{ toast('请先解锁后再配置同步','err'); return; }
+  } else { SET.sync.token=''; SET.sync._tokenEnc=''; }
+  saveSet(); toast('已保存配置（令牌已加密存储）','ok'); renderSettings();
   await doSync({toast:true});
 }
 async function testSync(){
@@ -1859,7 +1904,12 @@ function bind(){
 async function init(){
   loadSet(); document.body.className='theme-'+SET.theme;
   await openDB(); bind();
-  const passHash=GLOBAL_PASS||SET.pass; if(passHash && !sessionStorage.getItem('lf_unlocked')){ showLock(passHash); return; }  // 全局密码或设备密码，未解锁 → 锁屏
+  const passHash=GLOBAL_PASS||SET.pass;
+  if(passHash && !sessionStorage.getItem('lf_unlocked')){ showLock(passHash); return; }
+  /* 已解锁（同标签页刷新）：用 sessionStorage 中的密码恢复令牌 */
+  if(sessionStorage.getItem('lf_unlocked') && sessionStorage.getItem('lf_pwd') && SET.sync._tokenEnc){
+    SET.sync.token=await decryptToken(SET.sync._tokenEnc, sessionStorage.getItem('lf_pwd'));
+  }
   startApp();
 }
 async function startApp(){
@@ -1896,8 +1946,15 @@ async function showLock(passHash){
     document.body.appendChild(el);
     const go=async()=>{ const v=$('#lockInput').value.trim(); if(!v) return;
       const h=await sha256(v);
-      if(h===passHash){ sessionStorage.setItem('lf_unlocked','1'); el.remove(); _unlocked=true; await startApp(); }
-      else { $('#lockErr').textContent='密码不正确'; $('#lockInput').select(); }
+      if(h===passHash){
+        sessionStorage.setItem('lf_unlocked','1'); sessionStorage.setItem('lf_pwd',v); _passAttempts=0;
+        /* 用密码解密令牌到内存 */
+        if(SET.sync._tokenEnc){ SET.sync.token=await decryptToken(SET.sync._tokenEnc, v); }
+        el.remove(); _unlocked=true; await startApp();
+      }
+      else { _passAttempts++; $('#lockErr').textContent=_passAttempts>=5?'错误次数过多，请30秒后再试':'密码不正确'; $('#lockInput').select();
+        if(_passAttempts>=5){ $('#lockInput').disabled=true; $('#lockBtn').disabled=true; setTimeout(()=>{ $('#lockInput').disabled=false; $('#lockBtn').disabled=false; _passAttempts=0; },30000); }
+      }
     };
     $('#lockBtn').addEventListener('click',go);
     $('#lockInput').addEventListener('keydown',e=>{ if(e.key==='Enter') go(); });
