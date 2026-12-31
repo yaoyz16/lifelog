@@ -387,6 +387,17 @@ const DRINK_TYPES={
   '果酒':{factor:0.2, kw:'果酒|梅酒|鸡尾酒|预调'}
 };
 function drinkVal(e){ const d=(e&&e.drink)||{}; return +(d.liang ?? d.n ?? 0) || 0; }  // 兼容早期存成 {n} 的老记录
+// 自然单位显示：啤酒→瓶、红酒→杯、白酒→两
+function drinkText(e){
+  const d=(e&&e.drink)||{};
+  const liang=+(d.liang ?? d.n ?? 0)||0;
+  if(liang===0) return '没喝';
+  const type=d.type||'';
+  const amt=d.amount, unit=d.unit;
+  if(amt && unit && type) return amt+unit+type;  // "2瓶啤酒"
+  if(type && type!=='白酒' && type!=='没喝') return liang+'两 · '+type;  // 老数据兜底
+  return liang+' 两'+(liang>=10?'（'+(Math.round(liang/10*10)/10)+'斤）':'');  // 白酒默认
+}
 function r1(v){ return Math.round(v*10)/10; }
 function drinkSumIn(all, from, to){
   let n=0;
@@ -470,7 +481,7 @@ function drinkCard(e, all){
   return `<div class="card drink-card ${cur>=15?'dc-red':cur>=8?'dc-yellow':cur>0?'dc-light':''}">
     <div class="drink-head">
       <div class="section-title" style="margin:0">🍺 喝酒</div>
-      <span class="drink-today">${date===today?'今天':date.slice(5).replace('-','/')}：<b>${cur?cur+' 两':'没喝'}</b>${(e.drink&&e.drink.note&&e.drink.note!=='没喝')?` · ${esc(e.drink.note)}`:''}${(e.drink&&e.drink.who)?` · 和 ${esc(e.drink.who)}`:''}</span>
+      <span class="drink-today">${date===today?'今天':date.slice(5).replace('-','/')}：<b>${drinkText(e)}</b>${(e.drink&&e.drink.note&&e.drink.note!=='没喝'&&e.drink.note!==e.drink.type)?` · ${esc(e.drink.note)}`:''}${(e.drink&&e.drink.who)?` · 和 ${esc(e.drink.who)}`:''}</span>
     </div>
     ${warn?`<div class="drink-warn-box ${warnCls}">${warn}</div>`:''}
     ${sovTxt}
@@ -574,6 +585,9 @@ async function applyDrinkVoice(said, mode, date, tip){
   if(dk && dk.type && dk.type!=='白酒'){
     note=(note?note+' ':'')+dk.type;
   }
+  // 语音也存 amount/unit
+  if(dk && dk.amount!=null){ window._drinkAmount=dk.amount; window._drinkUnit=dk.unit||''; }
+  if(dk && dk.type){ window._drinkType=dk.type; }
   if(!dk || dk.liang==null){
     const msg='没听出几两（听到：'+said+'），试试说「喝了半斤」「八两白酒」';
     if(tip) tip.textContent=msg;
@@ -607,9 +621,9 @@ async function applyDrinkVoice(said, mode, date, tip){
 window.drinkVoice=drinkVoice; window.applyDrinkVoice=applyDrinkVoice;
 function setDrinkVal(v){ const el=document.getElementById('drinkL'); if(el){ el.value=v; el.focus(); drinkInputHint(); } }
 window.setDrinkVal=setDrinkVal;
-function setDrinkType(v, type){ const el=document.getElementById('drinkL'); if(el){ el.value=v; el.focus(); drinkInputHint(); }
-  const nEl=document.getElementById('drinkNote'); if(nEl){ nEl.value=type; }
-  window._drinkType=type;
+function setDrinkType(v, type, amount, unit){ const el=document.getElementById('drinkL'); if(el){ el.value=v; el.focus(); drinkInputHint(); }
+  const nEl=document.getElementById('drinkNote'); if(nEl){ if(type==='白酒'||!type) nEl.value=''; else nEl.value=type; }
+  window._drinkType=type||''; window._drinkAmount=amount||''; window._drinkUnit=unit||'';
 }
 window.setDrinkType=setDrinkType;
 function compBar(e){
@@ -858,13 +872,13 @@ function editorHtml(e, track){
       </div>
       <div class="chips" style="margin-top:6px">
         <span class="chip-label" style="font-size:12px;color:#999;margin-right:4px">啤酒</span>
-        ${[[0.5,'1瓶'],[1,'2瓶'],[1.5,'3瓶'],[0.35,'1听']].map(([v,l])=>`<button type="button" onclick="setDrinkType(${v},'啤酒')">🍺${l}</button>`).join('')}
+        ${[[0.5,'1瓶',1,'瓶'],[1,'2瓶',2,'瓶'],[1.5,'3瓶',3,'瓶'],[0.35,'1听',1,'听']].map(([v,l,a,u])=>`<button type="button" onclick="setDrinkType(${v},'啤酒',${a},'${u}')">🍺${l}</button>`).join('')}
       </div>
       <div class="chips" style="margin-top:6px">
         <span class="chip-label" style="font-size:12px;color:#999;margin-right:4px">红酒</span>
-        ${[[0.4,'1杯'],[0.8,'2杯'],[2,'1瓶']].map(([v,l])=>`<button type="button" onclick="setDrinkType(${v},'红酒')">🍷${l}</button>`).join('')}
+        ${[[0.4,'1杯',1,'杯'],[0.8,'2杯',2,'杯'],[2,'1瓶',1,'瓶']].map(([v,l,a,u])=>`<button type="button" onclick="setDrinkType(${v},'红酒',${a},'${u}')">🍷${l}</button>`).join('')}
         <span class="chip-label" style="font-size:12px;color:#999;margin:0 4px 0 8px">洋酒</span>
-        ${[[0.4,'1杯'],[0.8,'2杯']].map(([v,l])=>`<button type="button" onclick="setDrinkType(${v},'洋酒')">🥃${l}</button>`).join('')}
+        ${[[0.4,'1杯',1,'杯'],[0.8,'2杯',2,'杯']].map(([v,l,a,u])=>`<button type="button" onclick="setDrinkType(${v},'洋酒',${a},'${u}')">🥃${l}</button>`).join('')}
       </div>
       <div class="drink-tip" id="drinkHint"></div>
       <div class="mic-bar" style="margin-top:10px">
@@ -998,8 +1012,16 @@ function drinkInputHint(){
   const v=drinkInputToLiang(raw);
   if(isNaN(v)){ h.textContent='看不懂「'+raw+'」：填数字（两），或写 半斤 / 一斤半 / 三两 / 2瓶啤酒'; return; }
   const dk=parseDrink(raw) || parseDrink('喝了'+raw);
-  const typeStr=(dk && dk.type && dk.type!=='白酒') ? ' · '+dk.type : '';
-  h.textContent='= '+v+' 两'+(v>=10?'（'+(Math.round(v/10*10)/10)+' 斤）':'')+(v===0?'（没喝）':'')+typeStr;
+  let typeStr='';
+  if(dk && dk.type && dk.type!=='白酒' && dk.amount!=null && dk.unit){
+    typeStr=' = '+dk.amount+dk.unit+dk.type+'（折算 '+v+' 两）';
+    h.textContent=typeStr;
+  } else if(dk && dk.type && dk.type!=='白酒'){
+    typeStr=' · '+dk.type;
+    h.textContent='= '+v+' 两'+(v===0?'（没喝）':'')+typeStr;
+  } else {
+    h.textContent='= '+v+' 两'+(v>=10?'（'+(Math.round(v/10*10)/10)+' 斤）':'')+(v===0?'（没喝）':'');
+  }
 }
 window.drinkInputToLiang=drinkInputToLiang; window.drinkInputHint=drinkInputHint;
 /* 从一段话里解析喝酒量（两）：返回 {liang, hit} 或 null */
@@ -1034,20 +1056,20 @@ function parseDrink(text){
   if(/(红酒|葡萄酒|干红)/.test(t)){
     m=t.match(RE_WINE1) || t.match(RE_WINE2);
     if(m){ const cnt=r1n(num(m[1]||'1')); const unit=m[2]||'杯';
-      const factor=unit==='瓶'?2.0:0.4; return { liang:r1n(cnt*factor), hit:m[0], type:'红酒' }; }
+      const factor=unit==='瓶'?2.0:0.4; return { liang:r1n(cnt*factor), hit:m[0], type:'红酒', amount:cnt, unit:unit }; }
   }
 
   // 3) 洋酒
   if(/(洋酒|威士忌|whisky|伏特加|白兰地|烈酒)/.test(t)){
     m=t.match(RE_WHISKEY);
-    if(m){ const cnt=r1n(num(m[1])); return { liang:r1n(cnt*0.4), hit:m[0], type:'洋酒' }; }
+    if(m){ const cnt=r1n(num(m[1])); return { liang:r1n(cnt*0.4), hit:m[0], type:'洋酒', amount:cnt, unit:'杯' }; }
   }
 
   // 4) 黄酒
   if(/(黄酒|米酒|绍兴)/.test(t)){
     m=t.match(RE_HUANG);
     if(m){ const cnt=r1n(num(m[1])); const f={'碗':0.3,'杯':0.15,'瓶':1.5}[m[2]]||0.3;
-      return { liang:r1n(cnt*f), hit:m[0], type:'黄酒' }; }
+      return { liang:r1n(cnt*f), hit:m[0], type:'黄酒', amount:cnt, unit:m[2]||'碗' }; }
   }
 
   // 5) 啤酒
@@ -1056,10 +1078,10 @@ function parseDrink(text){
     if(m){
       const cnt=r1n(num(m[1]||'1')); const unit=m[2]||'瓶';
       const factor=BEER_UNITS[unit]||0.5;
-      return { liang:r1n(cnt*factor), hit:m[0], type:'啤酒' };
+      return { liang:r1n(cnt*factor), hit:m[0], type:'啤酒', amount:cnt, unit:unit };
     }
     m=t.match(/喝了?\s*瓶\s*啤/);
-    if(m){ return { liang:0.5, hit:m[0], type:'啤酒' }; }
+    if(m){ return { liang:0.5, hit:m[0], type:'啤酒', amount:1, unit:'瓶' }; }
   }
 
   // 6) 泛指"喝了酒"但无量 → 不猜
@@ -1153,7 +1175,7 @@ function parseSmart(text){
 
   // --- 喝酒 ---
   const dk=parseDrink(t);
-  if(dk){ r.drink=dk.liang; if(dk.type && dk.type!=='白酒') r.drinkType=dk.type; }
+  if(dk){ r.drink=dk.liang; if(dk.type && dk.type!=='白酒'){ r.drinkType=dk.type; r.drinkAmount=dk.amount; r.drinkUnit=dk.unit; } }
   let tW=t;
   if(dk){ if(dk.hit) tW=tW.replace(dk.hit,' '); tW=tW.replace(/[^，。；,!！\n]*酒[^，。；,!！\n]*/g,' '); }   // 去掉讲酒那句，免得「一斤酒」被当成体重
 
@@ -1197,7 +1219,12 @@ function smartSave(){
     if(r.diet.snacks) e.diet.snacks=r.diet.snacks;
     if(r.diet.water){ e.diet.water=r.diet.water; parts.push('饮水 '+r.diet.water+'杯'); }
     if(r.weight!=null){ e.weight=r.weight; parts.push('体重 '+r.weight+'kg'); }
-    if(r.drink!=null){ e.drink={ n:0, liang:r.drink }; if(r.drinkType) e.drink.note=r.drinkType; parts.push('喝酒 '+r.drink+'两'+(r.drinkType?('('+r.drinkType+')'):'')); }
+    if(r.drink!=null){ e.drink={ n:0, liang:r.drink };
+      if(r.drinkType){ e.drink.type=r.drinkType; e.drink.note=r.drinkType;
+        if(r.drinkAmount!=null) e.drink.amount=r.drinkAmount; if(r.drinkUnit) e.drink.unit=r.drinkUnit;
+        parts.push('喝酒 '+r.drinkAmount+r.drinkUnit+r.drinkType+'（折算'+r.drink+'两）');
+      } else { parts.push('喝酒 '+r.drink+'两'); }
+    }
     if(r.note){ e.note=(e.note?e.note+'\n':'')+r.note; parts.push('笔记'); }
     e.date=EDIT_DATE; e.updatedAt=Date.now();
     if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
@@ -1303,9 +1330,17 @@ async function saveEditor(){
   if(track==='drink'){
     const raw=val('drinkL')||'';
     const lv=drinkInputToLiang(raw);
-    if(isNaN(lv)){ toast('看不懂「'+raw+'」：填数字（两），或写 半斤 / 一斤半 / 三两','err'); return; }
-    e.drink={ liang: Math.max(0, lv), note: val('drinkNote')||'', who: val('drinkWho')||'' };
+    if(isNaN(lv)){ toast('看不懂「'+raw+'」：填数字（两），或写 半斤/一斤半/2瓶啤酒','err'); return; }
+    const dType=window._drinkType||'';
+    const dAmt=window._drinkAmount, dUnit=window._drinkUnit;
+    // Also try to parse type from raw input if not set via chips
+    let pType=dType, pAmt=dAmt, pUnit=dUnit;
+    if(!pType){ const dk=parseDrink(raw)||parseDrink('喝了'+raw); if(dk){ pType=dk.type||''; pAmt=dk.amount; pUnit=dk.unit; } }
+    e.drink={ liang: Math.max(0, lv), type:pType||'', note: val('drinkNote')||'', who: val('drinkWho')||'' };
+    if(pAmt!=null) e.drink.amount=pAmt;
+    if(pUnit) e.drink.unit=pUnit;
     e._ts.life=Date.now();
+    window._drinkType=''; window._drinkAmount=''; window._drinkUnit='';
   }
   if(track==='life'){
     if(val('sleepH')!==undefined) e.sleep={ h:num('sleepH'), q:EDITSLEEP_Q };
