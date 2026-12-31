@@ -259,7 +259,10 @@ async function doSync(opts={}){
       }
     }
     setSyncDot('ok'); $('#syncBtn').title='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
-    if(opts.toast!==false && pulled) toast('已拉取其他设备的更新','ok');
+    if(opts.toast!==false){
+      if(pulled) toast('已拉取其他设备的更新','ok');
+      else toast('已同步（本地最新）','ok');
+    }
   }catch(e){ console.warn(e); setSyncDot('err'); $('#syncBtn').title='同步失败：'+e.message;
     if(opts.toast!==false) toast('同步失败：'+e.message,'err');
   } finally {
@@ -1777,7 +1780,18 @@ async function saveSync(){
   SET.sync.token=$('#s_token').value.trim(); saveSet(); toast('已保存配置','ok'); renderSettings();
   await doSync({toast:true});
 }
-async function testSync(){ await saveSync(); await doSync({toast:true}); }
+async function testSync(){
+  const inp={ owner:$('#s_owner')?.value.trim()||'', repo:$('#s_repo')?.value.trim()||'', token:$('#s_token')?.value.trim()||'' };
+  if(!inp.owner||!inp.repo){ toast('请填写 GitHub 用户名和仓库名','err'); return; }
+  if(!inp.token){ toast('请填写访问令牌（PAT）','err'); return; }
+  toast('正在测试同步…','ok');
+  await saveSync();
+  try{
+    const {data,sha}=await remoteGet();
+    toast('同步成功！'+(data?('远端有 '+Object.keys(data.entries||{}).length+' 天数据'):'远端暂无数据，下次记录会自动上传'),'ok');
+    setSyncDot('ok'); $('#syncBtn').title='已同步';
+  }catch(e){ setSyncDot('err'); toast('同步失败：'+e.message,'err'); }
+}
 async function manualSync(){ await doSync({toast:true}); refreshCurrent(); }
 function toggleTheme(){ SET.theme=SET.theme==='dark'?'light':'dark'; saveSet(); document.body.className='theme-'+SET.theme; renderSettings(); }
 async function exportData(){
