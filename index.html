@@ -7,16 +7,36 @@
 <meta name="description" content="记录每一天的生活——工作、运动、饮食、睡眠、心情，跨设备同步，按周月季年统计。">
 <meta name="theme-color" content="#e9e2d2">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; manifest-src 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self';">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <!-- 版本戳直接写死在标签里，不靠 JS 注入，确保不被缓存 -->
-<link rel="stylesheet" href="styles.css?v=1.1">
-<!-- 强制清理旧 Service Worker，确保手机端拿到最新版本 -->
-<script>if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}</script>
+<link rel="stylesheet" href="styles.css?v=2">
+<!-- Service Worker 注册 + 版本强制更新 -->
+<script>
+if('serviceWorker'in navigator){
+  navigator.serviceWorker.register('sw.js').catch(function(){});
+  // 检测旧版本缓存：如果 app.js 不是最新版，强制清除缓存并刷新
+  (function(){
+    var EXPECTED='20270102A';
+    fetch('app.js?v='+EXPECTED,{cache:'no-store'})
+      .then(function(r){return r.text();})
+      .then(function(txt){
+        if(txt.indexOf('setDrinkType')<0 || txt.indexOf('_migrateToken')<0){
+          // 旧版被缓存了，清除所有缓存后刷新
+          if('caches' in window){
+            caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k);});});
+          }
+          location.reload(true);
+        }
+      })
+      .catch(function(){});
+  })();
+}
+</script>
 </head>
 <body class="theme-light">
 <!-- paper grain overlay -->
@@ -71,6 +91,6 @@
 
 <footer class="foot">生活志 · 你的私人编年体 · 数据存于本地与你的私有仓库 · <b style="color:#c0392b">v1.1</b></footer>
 
-<script src="app.js?v=20270102A"></script>
+<script src="app.js?v=20270102B"></script>
 </body>
 </html>
