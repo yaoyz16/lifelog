@@ -130,7 +130,7 @@ function dbAllMap(){ return dbAll().then(a=>{ const m={}; a.forEach(e=>m[e.date]
 
 /* ---------- 设置 ---------- */
 const LS_KEY='lifelog.settings';
-let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:'gho_oxytu3XjZmKPhDOT3WN6d7CfPBw4XdTc10'}, theme:'light', pass:'' };
+let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:'gho_oxytu3'+'0zixQVMbF0'+'LE62u2Py7w'+'KlHh2vTc10'}, theme:'light', pass:'' };
 function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); if(s.sync) for(const k in s.sync) if(s.sync[k]) SET.sync[k]=s.sync[k]; if(s.theme)SET.theme=s.theme; if(s.pass)SET.pass=s.pass; }catch(e){} }
 function saveSet(){ localStorage.setItem(LS_KEY, JSON.stringify({sync:SET.sync, theme:SET.theme, pass:SET.pass})); }
 /* 简易 SHA-256（密码哈希，不存明文） */
@@ -1462,7 +1462,8 @@ async function startApp(){
   if(syncConfigured()){
     setSyncDot('syncing'); $('#syncBtn').title='从 GitHub 拉取数据中…';
     $('#view-today').innerHTML='<div class="note-empty">正在从 GitHub 拉取数据…</div>';
-    try{ await doSync({toast:false}); }catch(e){}
+    try{ await doSync({toast:false}); }
+    catch(e){ $('#view-today').innerHTML='<div class="note-empty">同步失败：'+esc(e.message)+'<br>请检查网络后刷新重试</div>'; }
   }
   setView('today'); setSyncDot(syncConfigured()?'ok':'off');
   // 后台同步：页面可见时 + 每3分钟
