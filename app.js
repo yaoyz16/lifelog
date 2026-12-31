@@ -87,6 +87,35 @@ function animalYear(y){return ANIMALS[(y-4)%12];}
 
 const YI_LIST=['祭祀','祈福','出行','嫁娶','动土','安床','开市','交易','纳财','栽种','入学','求医','移徙','扫舍','修造','会友','纳畜','冠笄','立约','求职'];
 const JI_LIST=['开市','动土','嫁娶','出行','安葬','破土','栽种','求医','移徙','诉讼','针灸','伐木','远行','投资'];
+const YJ_DESC={
+  '祭祀':'祭拜祖先或神明，以表敬意与感恩。',
+  '祈福':'向神明祈求平安、健康、福运。',
+  '出行':'出门旅行、出差、远行。',
+  '嫁娶':'举办婚礼，男女成婚。',
+  '动土':'开工建造、装修、挖掘土地。',
+  '安床':'安置或移动床位，择吉日以求安眠顺利。',
+  '开市':'商铺开业、开张做生意。',
+  '交易':'买卖货物、签订交易合同。',
+  '纳财':'购置产业、进货收账、接受馈赠。',
+  '栽种':'种植作物、花木。',
+  '入学':'入学读书、拜师求学。',
+  '求医':'看病就医、服药治疗。',
+  '移徙':'搬家、迁居。',
+  '扫舍':'打扫房屋、清理住宅。',
+  '修造':'修建房屋、修缮建筑。',
+  '会友':'会见亲友、聚会社交。',
+  '纳畜':'购买或收养牲畜、宠物。',
+  '冠笄':'成年礼，男子加冠、女子及笄。',
+  '立约':'签订契约、合同、协议。',
+  '求职':'寻找工作、应聘面试。',
+  '安葬':'处理丧葬事宜，下葬逝者。',
+  '破土':'墓地动土，与"动土"（建房）不同。',
+  '诉讼':'打官司、法律纠纷诉讼。',
+  '针灸':'扎针灸治疗。',
+  '伐木':'砍伐树木。',
+  '远行':'长途旅行、出远门。',
+  '投资':'投人资金理财、合伙做生意。'
+};
 function yiJi(y,m,d){const g=(jdn(y,m,d)+49)%60;const yi=[],ji=[];for(let i=0;i<3;i++){const v=YI_LIST[(g*7+i*13)%YI_LIST.length];if(!yi.includes(v))yi.push(v);}for(let i=0;i<2;i++){const v=JI_LIST[(g*11+i*17)%JI_LIST.length];if(!ji.includes(v))ji.push(v);}return{yi,ji};}
 
 const QUOTES=['日日行，不怕千万里；常常做，不怕千万事。','不积跬步，无以至千里；不积小流，无以成江海。','今日事，今日毕。','千里之行，始于足下。','业精于勤，荒于嬉；行成于思，毁于随。','一寸光阴一寸金，寸金难买寸光阴。','路漫漫其修远兮，吾将上下而求索。','天行健，君子以自强不息。','地势坤，君子以厚德载物。','宝剑锋从磨砺出，梅花香自苦寒来。','少壮不努力，老大徒伤悲。','纸上得来终觉浅，绝知此事要躬行。','盛年不重来，一日难再晨。','莫等闲，白了少年头，空悲切。','勤能补拙，俭以养廉。','海纳百川，有容乃大。','静以修身，俭以养德。','锲而不舍，金石可镂。','工欲善其事，必先利其器。','三人行，必有我师焉。','学而不思则罔，思而不学则殆。','知之者不如好之者，好之者不如乐之者。','发奋识遍天下字，立志读尽人间书。','笨鸟先飞早入林。','世上无难事，只怕有心人。','有志者事竟成。','读书破万卷，下笔如有神。','黑发不知勤学早，白首方悔读书迟。','衣带渐宽终不悔，为伊消得人憔悴。','欲穷千里目，更上一层楼。'];
@@ -116,9 +145,23 @@ function almanacHtml(dateStr){
   return `<div class="card almanac">
     <div class="alm-head"><span class="alm-lunar">${lunarStr(l)}</span><span class="alm-gz">${gz}年 · 属${an} · ${gd}日</span></div>
     ${termLine?`<div class="alm-term">🌿 ${termLine}</div>`:''}
-    <div class="alm-yj"><div class="alm-yi"><span class="yj-l">宜</span>${r.yi.map(s=>`<span class="yj-tag yi">${s}</span>`).join('')}</div><div class="alm-ji"><span class="yj-l">忌</span>${r.ji.map(s=>`<span class="yj-tag ji">${s}</span>`).join('')}</div></div>
+    <div class="alm-yj"><div class="alm-yi"><span class="yj-l">宜</span>${r.yi.map(s=>`<span class="yj-tag yi" onclick="yjTip(this,'${s}')">${s}</span>`).join('')}</div><div class="alm-ji"><span class="yj-l">忌</span>${r.ji.map(s=>`<span class="yj-tag ji" onclick="yjTip(this,'${s}')">${s}</span>`).join('')}</div></div>
     <div class="alm-quote">『${q}』</div>
   </div>`;
+}
+function yjTip(el,name){
+  const desc=YJ_DESC[name]||'暂无解释';
+  document.querySelectorAll('.yj-pop').forEach(p=>p.remove());
+  const pop=document.createElement('div');
+  pop.className='yj-pop';
+  pop.innerHTML=`<div class="yj-pop-name">${name}</div><div class="yj-pop-desc">${desc}</div>`;
+  document.body.appendChild(pop);
+  const rect=el.getBoundingClientRect();
+  pop.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-pop.offsetWidth-8))+'px';
+  pop.style.top=(rect.bottom+6)+'px';
+  setTimeout(()=>{pop.classList.add('show');},10);
+  const close=(e)=>{ if(!pop.contains(e.target)){pop.remove();document.removeEventListener('click',close);} };
+  setTimeout(()=>document.addEventListener('click',close),100);
 }
 
 /* ---------- IndexedDB ---------- */
