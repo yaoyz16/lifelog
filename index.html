@@ -21,7 +21,7 @@ if('serviceWorker'in navigator){
   navigator.serviceWorker.register('sw.js').catch(function(){});
   // 检测旧版本缓存：如果 app.js 不是最新版，强制清除缓存并刷新
   (function(){
-    var EXPECTED='20270102C';
+    var EXPECTED='20270102D';
     fetch('app.js?v='+EXPECTED,{cache:'no-store'})
       .then(function(r){return r.text();})
       .then(function(txt){
@@ -91,6 +91,6 @@ if('serviceWorker'in navigator){
 
 <footer class="foot">生活志 · 你的私人编年体 · 数据存于本地与你的私有仓库 · <b style="color:#c0392b">v1.1</b></footer>
 
-<script src="app.js?v=20270102C"></script>
+<script src="app.js?v=20270102D"></script>
 </body>
 </html>
