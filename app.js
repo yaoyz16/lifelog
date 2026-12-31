@@ -459,7 +459,7 @@ function drinkCard(e, all){
   return `<div class="card drink-card ${cur>=15?'dc-red':cur>=8?'dc-yellow':cur>0?'dc-light':''}">
     <div class="drink-head">
       <div class="section-title" style="margin:0">🍺 喝酒</div>
-      <span class="drink-today">${date===today?'今天':date.slice(5).replace('-','/')}：<b>${cur?cur+' 两':'没喝'}</b>${(e.drink&&e.drink.who)?` · 和 ${esc(e.drink.who)}`:''}</span>
+      <span class="drink-today">${date===today?'今天':date.slice(5).replace('-','/')}：<b>${cur?cur+' 两':'没喝'}</b>${(e.drink&&e.drink.note&&e.drink.note!=='没喝')?` · ${esc(e.drink.note)}`:''}${(e.drink&&e.drink.who)?` · 和 ${esc(e.drink.who)}`:''}</span>
     </div>
     ${warn?`<div class="drink-warn-box ${warnCls}">${warn}</div>`:''}
     ${sovTxt}
@@ -494,6 +494,7 @@ async function addDrink(date, delta){
   const cur=drinkVal(e);
   const liang=delta<=-999 ? 0 : Math.max(0, r1(cur+delta));
   e.drink={ liang, note:(e.drink&&e.drink.note)||'', who:(e.drink&&e.drink.who)||'' };
+  if(liang<=0){ e.drink.note=''; }
   e.updatedAt=Date.now(); e._ts.life=Date.now();
   if(hasContent(e)) await dbPut(e); else await dbDel(date);
   toast(liang>0?`已记：${liang} 两${liangNote(liang)}`:'已清零','ok');
@@ -555,8 +556,12 @@ async function applyDrinkVoice(said, mode, date, tip){
     const lv=drinkInputToLiang(said);
     if(isFinite(lv)){
       const m=String(said).match(/半斤|没喝|(\d+(?:\.\d+)?|[一两二三四五六七八九十])\s*[斤两](半)?/);
-      dk={ liang: lv, hit: m?m[0]:'' };
+      dk={ liang: lv, hit: m?m[0]:'', type:'' };
     }
+  }
+  // 酒类备注：啤酒/红酒/洋酒等
+  if(dk && dk.type && dk.type!=='白酒'){
+    note=(note?note+' ':'')+dk.type;
   }
   if(!dk || dk.liang==null){
     const msg='没听出几两（听到：'+said+'），试试说「喝了半斤」「八两白酒」';
@@ -972,23 +977,60 @@ window.drinkInputToLiang=drinkInputToLiang; window.drinkInputHint=drinkInputHint
 /* 从一段话里解析喝酒量（两）：返回 {liang, hit} 或 null */
 function parseDrink(text){
   const t=String(text||'');
-  const hasJiu=/酒/.test(t);
-  const hasHe=/(喝|饮|干杯|整了|咪了)/.test(t);
+  const hasJiu=/酒|威士忌|白兰地|伏特加/.test(t);
+  const hasHe=/(喝|饮|干杯|整了|咪了|来|开)/.test(t);
   if(!hasJiu && !hasHe) return null;
-  if(/没喝|没喝酒|没饮酒|不喝|戒酒|禁酒/.test(t)) return { liang:0, hit:'' };
-  const cn={'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
-  const num=s=> /^\d/.test(s) ? +s : (cn[s]||0);
-  // 半斤
+  if(/没喝|没喝酒|没饮酒|不喝|戒酒|禁酒/.test(t)) return { liang:0, hit:'', type:'', note:'没喝' };
+  const num=s=> /^\d/.test(s) ? +s : (CN_NUM[s]||0);
+  const r1n=v=>Math.round(v*10)/10;
+  const NUM_CLS='(\d+(?:\.\d+)?|[一两二三四五六七八九十])';
+
+  // 1) 白酒当量：半斤 / X斤 / X两
   let m=t.match(/半斤(半)?/);
-  if(m) return { liang: m[1]?7.5:5, hit:m[0] };
-  // X斤(半)?
-  m=t.match(/(\d+(?:\.\d+)?|[一两二三四五六七八九十])\s*斤(半)?/);
-  if(m && (/^\d/.test(m[1]) || hasJiu || /喝/.test(t))) return { liang: Math.round((num(m[1])*10 + (m[2]?5:0))*10)/10, hit:m[0] };
-  // X两（"两"作数字时不误判：两两 → 二两）
-  m=t.match(/(\d+(?:\.\d+)?|[一二两三四五六七八九十])\s*两/);
-  if(m) return { liang: Math.round(num(m[1])*10)/10, hit:m[0] };
-  return null;                                                     // 只说了喝酒没说量，不瞎填
+  if(m) return { liang: m[1]?7.5:5, hit:m[0], type:'白酒' };
+  m=t.match(new RegExp(NUM_CLS+'\s*斤(半)?'));
+  if(m && (/^\d/.test(m[1]) || hasJiu || /喝/.test(t))) return { liang: r1n(num(m[1])*10 + (m[2]?5:0)), hit:m[0], type:'白酒' };
+  m=t.match(new RegExp(NUM_CLS+'\s*两'));
+  if(m) return { liang: r1n(num(m[1])), hit:m[0], type:'白酒' };
+
+  // 2) 红酒（先于啤酒，避免"一杯"被啤酒截走）
+  if(/(红酒|葡萄酒|干红)/.test(t)){
+    m=t.match(new RegExp(NUM_CLS+'\s*(杯|瓶)'))
+     || t.match(/(?:红酒|葡萄酒|干红)[^0-9一两二三四五六七八九十]*(\d+(?:\.\d+)?|[一两二三四五六七八九十])?\s*(杯|瓶)?/);
+    if(m){ const cnt=r1n(num(m[1]||'1')); const unit=m[2]||'杯';
+      const factor=unit==='瓶'?2.0:0.4; return { liang:r1n(cnt*factor), hit:m[0], type:'红酒' }; }
+  }
+
+  // 3) 洋酒
+  if(/(洋酒|威士忌|whisky|伏特加|白兰地|烈酒)/.test(t)){
+    m=t.match(new RegExp(NUM_CLS+'\s*杯'));
+    if(m){ const cnt=r1n(num(m[1])); return { liang:r1n(cnt*0.4), hit:m[0], type:'洋酒' }; }
+  }
+
+  // 4) 黄酒
+  if(/(黄酒|米酒|绍兴)/.test(t)){
+    m=t.match(new RegExp(NUM_CLS+'\s*(碗|杯|瓶)'));
+    if(m){ const cnt=r1n(num(m[1])); const f={'碗':0.3,'杯':0.15,'瓶':1.5}[m[2]]||0.3;
+      return { liang:r1n(cnt*f), hit:m[0], type:'黄酒' }; }
+  }
+
+  // 5) 啤酒
+  if(/(啤|扎啤|精酿)/.test(t)){
+    m=t.match(new RegExp(NUM_CLS+'\s*(瓶|听|罐|升|ml)\s*(?:啤酒|啤)?'))
+     || t.match(/(?:啤酒|啤)[^0-9一两二三四五六七八九十]*(\d+(?:\.\d+)?|[一两二三四五六七八九十])?\s*(瓶|听|罐|升|ml)?/);
+    if(m){
+      const cnt=r1n(num(m[1]||'1')); const unit=m[2]||'瓶';
+      const factor=BEER_UNITS[unit]||0.5;
+      return { liang:r1n(cnt*factor), hit:m[0], type:'啤酒' };
+    }
+    m=t.match(/喝了?\s*瓶\s*啤/);
+    if(m){ return { liang:0.5, hit:m[0], type:'啤酒' }; }
+  }
+
+  // 6) 泛指"喝了酒"但无量 → 不猜
+  return null;
 }
+
 function parseSmart(text){
   const t=text.replace(/\s+/g,' ').trim();
   const r={ mood:null, moodNote:'', sleepH:null, sleepQ:null, workH:null, workTasks:[], workSum:'',
@@ -1076,7 +1118,7 @@ function parseSmart(text){
 
   // --- 喝酒 ---
   const dk=parseDrink(t);
-  if(dk){ r.drink=dk.liang; }
+  if(dk){ r.drink=dk.liang; if(dk.type && dk.type!=='白酒') r.drinkType=dk.type; }
   let tW=t;
   if(dk){ if(dk.hit) tW=tW.replace(dk.hit,' '); tW=tW.replace(/[^，。；,!！\n]*酒[^，。；,!！\n]*/g,' '); }   // 去掉讲酒那句，免得「一斤酒」被当成体重
 
@@ -1120,7 +1162,7 @@ function smartSave(){
     if(r.diet.snacks) e.diet.snacks=r.diet.snacks;
     if(r.diet.water){ e.diet.water=r.diet.water; parts.push('饮水 '+r.diet.water+'杯'); }
     if(r.weight!=null){ e.weight=r.weight; parts.push('体重 '+r.weight+'kg'); }
-    if(r.drink!=null){ e.drink={ n:0, liang:r.drink }; parts.push('喝酒 '+r.drink+'两'); }
+    if(r.drink!=null){ e.drink={ n:0, liang:r.drink }; if(r.drinkType) e.drink.note=r.drinkType; parts.push('喝酒 '+r.drink+'两'+(r.drinkType?('('+r.drinkType+')'):'')); }
     if(r.note){ e.note=(e.note?e.note+'\n':'')+r.note; parts.push('笔记'); }
     e.date=EDIT_DATE; e.updatedAt=Date.now();
     if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
@@ -1130,7 +1172,7 @@ function smartSave(){
     if(r.mood!=null||r.note) e._ts.mood=Date.now();
     if(parts.length){
       await dbPut(e);
-      $('#smartResult').innerHTML='<span class="smart-ok">✅ 已保存：'+parts.join(' · ')+'</span>';
+      $('#smartResult').innerHTML='<span class="smart-ok">✅ 已保存：'+parts.map(esc).join(' · ')+'</span>';
       toast('已保存 '+parts.length+' 项','ok');
       pushNow(); refreshCurrent();
       setTimeout(closeEditor, 1200);
