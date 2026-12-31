@@ -517,8 +517,8 @@ function goToday(){ STATE.date=todayYMD(); renderToday(); }
 function annivCard(){
   if(!SET.anniv||!SET.anniv.length) return '';
   const now=new Date();
-  const items=SET.anniv.map(a=>{
-    const orig=parseYMD(a.date); if(!orig||isNaN(orig)) return '';
+  const computed=SET.anniv.map(a=>{
+    const orig=parseYMD(a.date); if(!orig||isNaN(orig)) return null;
     let nextDate, dispDate='';
     if(a.cal==='lunar'){
       const lm=orig.getMonth()+1, ld=orig.getDate();
@@ -534,13 +534,16 @@ function annivCard(){
       nextDate=next;
       dispDate=`${orig.getMonth()+1}月${orig.getDate()}日`;
     }
-    if(!nextDate) return '';
+    if(!nextDate) return null;
     const days=Math.ceil((nextDate-now)/86400000);
     const yr=nextDate.getFullYear()-orig.getFullYear();
     const tag=a.cal==='lunar'?'农历':'阳历';
-    return `<div class="anniv-row"><span class="anniv-days ${days<=7?'near':''}">${days===0?'🎉 今天':days+'天'}</span><span class="anniv-name">${esc(a.name)}</span><span class="anniv-meta">${dispDate} · ${tag}${yr>0?' · '+yr+'周年':''}</span></div>`;
-  }).filter(Boolean).join('');
-  return items?`<div class="card anniv-card"><div class="section-title">🎂 纪念日倒数</div>${items}</div>`:'';
+    return {name:a.name, days, yr, tag, dispDate, nextDate:ymd(nextDate)};
+  }).filter(Boolean).sort((a,b)=>a.days-b.days);
+  if(!computed.length) return '';
+  return `<div class="card anniv-card"><div class="section-title">🎂 纪念日倒数</div>
+    ${computed.map(a=>`<div class="anniv-row"><span class="anniv-days ${a.days<=7?'near':''}">${a.days===0?'🎉 今天':a.days+'天'}</span><span class="anniv-name">${esc(a.name)}</span><span class="anniv-meta">${a.dispDate} · ${a.tag}${a.yr>0?' · '+a.yr+'周年':''} · ${a.nextDate.slice(5)}</span></div>`).join('')}
+  </div>`;
 }
 
 async function todayFooter(all){
@@ -1427,12 +1430,24 @@ function yearReport(all){
 /* 习惯打卡 */
 function habitCard(date){
   if(!SET.habits||!SET.habits.length) return '';
-  const e_date=date; const log=SET.habitLog||{};
-  return `<div class="card habit-card"><div class="section-title">✅ 习惯打卡</div>
+  const log=SET.habitLog||{};
+  const now=new Date(); const y=now.getFullYear(); const m=now.getMonth();
+  const stats=SET.habits.map((h,i)=>{
+    let monCount=0, curStreak=0;
+    let cur=parseYMD(date);
+    while(log[ymd(cur)+'_'+i]){ curStreak++; cur=addDaysD(cur,-1); }
+    const md=new Date(y,m,1); const me=new Date(y,m+1,0);
+    for(let d=new Date(md); d<=me && d<=now; d.setDate(d.getDate()+1)){
+      if(log[ymd(d)+'_'+i]) monCount++;
+    }
+    return {monCount, curStreak};
+  });
+  const totalChecks=stats.reduce((s,st)=>s+st.monCount,0);
+  return `<div class="card habit-card"><div class="section-title">✅ 习惯打卡 <span class="habit-sum">本月 ${totalChecks}次</span></div>
     ${SET.habits.map((h,i)=>{
-      const key=e_date+'_'+i; const done=log[key];
-      const streak=habitStreak(i,e_date,log);
-      return `<div class="habit-row" onclick="toggleHabit(${i},'${e_date}')"><span class="habit-check ${done?'on':''}">${done?'✓':''}</span><span class="habit-name">${esc(h)}</span>${streak>1?`<span class="habit-streak">连${streak}天</span>`:''}</div>`;
+      const key=date+'_'+i; const done=log[key];
+      const st=stats[i]||{};
+      return `<div class="habit-row" onclick="toggleHabit(${i},'${date}')"><span class="habit-check ${done?'on':''}">${done?'✓':''}</span><span class="habit-name">${esc(h)}</span><span class="habit-meta">本月${st.monCount||0}次${(st.curStreak||0)>1?' · 连'+st.curStreak+'天':''}</span></div>`;
     }).join('')}
   </div>`;
 }
@@ -1739,7 +1754,11 @@ async function startApp(){
   const d=new Date();
   $('#todayLabel').textContent=`${d.getFullYear()}年 · ${cnNum(d.getMonth()+1)}月`;
   if('serviceWorker' in navigator){
-    navigator.serviceWorker.register('sw.js').catch(()=>{});
+    navigator.serviceWorker.register('sw.js').then(reg=>{
+      // 强制检查更新，如有 waiting SW 立即激活
+      reg.update();
+      if(reg.waiting) reg.waiting.postMessage({type:'skip-waiting'});
+    }).catch(()=>{});
     navigator.serviceWorker.addEventListener('controllerchange', ()=>{ location.reload(); });
     navigator.serviceWorker.addEventListener('message', (e)=>{ if(e.data&&e.data.type==='sw-updated') location.reload(); });
   }
