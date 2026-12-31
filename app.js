@@ -1453,17 +1453,20 @@ async function startApp(){
   _unlocked=true;
   const d=new Date();
   $('#todayLabel').textContent=`${d.getFullYear()}年 · ${cnNum(d.getMonth()+1)}月`;
-  setView('today'); setSyncDot('off');
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('sw.js').catch(()=>{});
-    // SW 更新后自动刷新（手机端自动获取新版）
     navigator.serviceWorker.addEventListener('controllerchange', ()=>{ location.reload(); });
     navigator.serviceWorker.addEventListener('message', (e)=>{ if(e.data&&e.data.type==='sw-updated') location.reload(); });
   }
-  if(syncConfigured()){ doSync({toast:false}).then(()=>{ refreshCurrent(); pushNow(); }); }
-  // 页面可见时自动同步（从其他标签切回来时拉取最新）
+  // GitHub 是数据源头：先拉取，再渲染
+  if(syncConfigured()){
+    setSyncDot('syncing'); $('#syncBtn').title='从 GitHub 拉取数据中…';
+    $('#view-today').innerHTML='<div class="note-empty">正在从 GitHub 拉取数据…</div>';
+    try{ await doSync({toast:false}); }catch(e){}
+  }
+  setView('today'); setSyncDot(syncConfigured()?'ok':'off');
+  // 后台同步：页面可见时 + 每3分钟
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden && syncConfigured() && !syncBusy) doSync({toast:true}).then(()=>{ if(STATE.view==='today') renderToday(); }); });
-  // 定时同步：每3分钟自动拉取一次
   setInterval(()=>{ if(!document.hidden && syncConfigured() && !syncBusy) doSync({toast:false}).then(()=>{ if(STATE.view==='today') renderToday(); }); }, 180000);
 }
 let _unlocked=false;
