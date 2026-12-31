@@ -212,6 +212,11 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 .period-bar .seg{flex:1;min-width:62px;text-align:center;padding:9px 0;border-radius:12px;border:1px solid var(--line2);
   background:var(--paper);cursor:pointer;font-family:var(--serif);font-size:13px;color:var(--ink2);}
 .period-bar .seg.on{background:var(--clay);color:#fff;border-color:var(--clay);font-weight:600;}
+.seg-bar{display:flex;gap:6px;}
+.seg-bar .seg{flex:1;text-align:center;padding:7px 0;border-radius:10px;border:1px solid var(--line2);font-family:var(--sans);font-size:13px;color:var(--ink2);cursor:pointer;background:var(--paper);}
+.seg-bar .seg.on{background:var(--clay);color:#fff;border-color:var(--clay);font-weight:600;}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;font-family:var(--sans);background:var(--bg2);color:var(--muted);}
+.chip.on{background:var(--gold);color:#fff;}
 .range-nav{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:16px;}
 .range-nav .rng{font-family:var(--display);font-weight:600;font-size:17px;}
 
