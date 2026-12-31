@@ -1753,14 +1753,9 @@ async function startApp(){
   _unlocked=true;
   const d=new Date();
   $('#todayLabel').textContent=`${d.getFullYear()}年 · ${cnNum(d.getMonth()+1)}月`;
+  // 注销旧 Service Worker（已弃用 SW，改为纯网络模式）
   if('serviceWorker' in navigator){
-    navigator.serviceWorker.register('sw.js').then(reg=>{
-      // 强制检查更新，如有 waiting SW 立即激活
-      reg.update();
-      if(reg.waiting) reg.waiting.postMessage({type:'skip-waiting'});
-    }).catch(()=>{});
-    navigator.serviceWorker.addEventListener('controllerchange', ()=>{ location.reload(); });
-    navigator.serviceWorker.addEventListener('message', (e)=>{ if(e.data&&e.data.type==='sw-updated') location.reload(); });
+    navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
   }
   // GitHub 是数据源头：先拉取，再渲染
   if(syncConfigured()){
