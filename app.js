@@ -1506,7 +1506,7 @@ function renderSettings(){
         <div class="field" style="flex:1"><span class="label">名称</span><input type="text" id="annivName" placeholder="如 生日"></div>
       </div>
       <div class="row" style="gap:8px;align-items:flex-end">
-        <div class="field" style="width:5em"><span class="label">年</span><input type="number" id="annivYr" placeholder="1988" min="1900" max="2100" inputmode="numeric" style="width:5em"></div>
+        <div class="field" style="flex:0 0 7em"><span class="label">年</span><input type="number" id="annivYr" placeholder="1988" min="1900" max="2100" inputmode="numeric" style="width:100%;box-sizing:border-box"></div>
         <div class="field" style="flex:1"><span class="label">月</span><select id="annivMo"></select></div>
         <div class="field" style="flex:1"><span class="label">日</span><select id="annivDy"></select></div>
       </div>
