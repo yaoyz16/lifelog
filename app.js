@@ -406,7 +406,14 @@ const DRINK_PRESETS=[
 ];
 const DRINK_STEP=[1,2,5];  // 卡片快捷加（白酒两）
 
-function drinkVal(e){ const d=(e&&e.drink)||{}; return +(d.liang ?? d.n ?? 0) || 0; }
+function drinkVal(e){ return getDrinks(e).reduce((s,d)=>s+(+(d.liang ?? 0)||0),0); }
+// 获取当天所有酒类记录（数组），兼容旧版单 drink 对象
+function getDrinks(e){
+  if(!e) return [];
+  if(e.drinks && Array.isArray(e.drinks)) return e.drinks.filter(d=>d && (d.liang>0 || (d.amount>0 && d.type)));
+  if(e.drink && (e.drink.liang>0 || e.drink.type)) return [e.drink];
+  return [];
+}
 // 计算白酒当量
 function drinkLiang(type, amount, unit){
   if(!type || !amount) return 0;
@@ -421,23 +428,23 @@ function drinkGramsVal(type, amount, unit){
   const per=g[unit]||g[Object.keys(g)[0]]||0;
   return Math.round(amount*per);
 }
-// 从 entry 取酒精克数
+// 从 entry 取酒精克数（支持多种酒）
 function drinkGrams(e){
-  const d=(e&&e.drink)||{};
-  if(+d.liang===0 || (!d.liang && !d.n)) return 0;
-  if(d.type && d.amount!=null && d.unit) return drinkGramsVal(d.type, d.amount, d.unit);
-  // 老数据/白酒：按两×21g 估算
-  return Math.round((+(d.liang ?? d.n ?? 0)||0)*21);
+  return getDrinks(e).reduce((s,d)=>{
+    if(d.type && d.amount!=null && d.unit) return s+drinkGramsVal(d.type, d.amount, d.unit);
+    return s+Math.round((+(d.liang ?? d.n ?? 0)||0)*21);
+  },0);
 }
-// 自然单位显示
+// 自然单位显示（支持多种酒）
 function drinkText(e){
-  const d=(e&&e.drink)||{};
-  const liang=+(d.liang ?? d.n ?? 0)||0;
-  if(liang===0) return '没喝';
-  const type=d.type||'', amt=d.amount, unit=d.unit;
-  if(amt && unit && type) return amt+unit+type;          // "2瓶啤酒"
-  if(type && type!=='白酒' && type!=='没喝') return liang+'两·'+type;  // 老数据
-  return liang+' 两'+(liang>=10?'（'+(Math.round(liang/10*10)/10)+'斤）':'');
+  const ds=getDrinks(e);
+  if(!ds.length) return '没喝';
+  return ds.map(d=>{
+    const liang=+(d.liang ?? d.n ?? 0)||0;
+    if(d.amount && d.unit && d.type) return d.amount+d.unit+d.type;
+    if(d.type && d.type!=='白酒' && d.type!=='没喝') return liang+'两·'+d.type;
+    return liang+' 两'+(liang>=10?'（'+r1(liang/LIANG_JIN)+'斤）':'');
+  }).join(' + ');
 }
 function r1(v){ return Math.round(v*10)/10; }
 function drinkSumIn(all, from, to){
@@ -450,23 +457,22 @@ function drinkBreakdown(all, from, to){
   const map={}; let totalG=0;
   for(const e of Object.values(all)){
     if(e.date<from || e.date>to) continue;
-    const d=(e&&e.drink)||{};
-    const g=drinkGrams(e);
-    if(g<=0) continue;
-    totalG+=g;
-    const type=d.type||'白酒';
-    if(!map[type]) map[type]={type, grams:0, count:0, unit:'', amt:0};
-    map[type].grams+=g;
-    // 累加自然单位数量（同单位才加，不同单位取最大）
-    if(d.amount!=null && d.unit){
-      if(map[type].unit===d.unit) map[type].amt+=d.amount;
-      else if(!map[type].unit){ map[type].unit=d.unit; map[type].amt=d.amount; }
-    } else {
-      // 老数据按两
-      const liang=+(d.liang ?? d.n ?? 0)||0;
-      if(liang>0){ map[type].unit='两'; map[type].amt+=liang; }
+    for(const d of getDrinks(e)){
+      const g=(d.type && d.amount!=null && d.unit) ? drinkGramsVal(d.type, d.amount, d.unit) : Math.round((+(d.liang ?? d.n ?? 0)||0)*21);
+      if(g<=0) continue;
+      totalG+=g;
+      const type=d.type||'白酒';
+      if(!map[type]) map[type]={type, grams:0, count:0, unit:'', amt:0};
+      map[type].grams+=g;
+      if(d.amount!=null && d.unit){
+        if(map[type].unit===d.unit) map[type].amt+=d.amount;
+        else if(!map[type].unit){ map[type].unit=d.unit; map[type].amt=d.amount; }
+      } else {
+        const liang=+(d.liang ?? d.n ?? 0)||0;
+        if(liang>0){ map[type].unit='两'; map[type].amt+=liang; }
+      }
+      map[type].count++;
     }
-    map[type].count++;
   }
   const items=Object.values(map).sort((a,b)=>b.grams-a.grams);
   return {totalG, items};
@@ -488,7 +494,12 @@ function lastDrinkDate(all){
 }
 function drinkBuddy(arr){
   const map={};
-  arr.forEach(e=>{ const g=drinkGrams(e); if(g>0 && e.drink?.who){ e.drink.who.trim().split(/[\s,，、]+/).forEach(n=>{ if(n){ map[n]=map[n]||{days:0,grams:0}; map[n].days++; map[n].grams+=g; } }); } });
+  arr.forEach(e=>{
+    const g=drinkGrams(e); if(g<=0) return;
+    const whoStr=(e.drinkWho)||((e.drink&&e.drink.who)||'');
+    if(!whoStr) return;
+    whoStr.trim().split(/[\s,，、]+/).forEach(n=>{ if(n){ map[n]=map[n]||{days:0,grams:0}; map[n].days++; map[n].grams+=g; } });
+  });
   const rows=Object.entries(map).sort((a,b)=>b[1].grams-a[1].grams);
   if(!rows.length) return '';
   const maxG=rows[0][1].grams;
@@ -556,7 +567,7 @@ function drinkCard(e, all){
   return `<div class="card drink-card ${curGrams>=DAILY_SAFE*4?'dc-red':curGrams>=DAILY_SAFE*2?'dc-yellow':curGrams>0?'dc-light':''}">
     <div class="drink-head">
       <div class="section-title" style="margin:0">🍺 喝酒</div>
-      <span class="drink-today">${date===today?'今天':date.slice(5).replace('-','/')}：<b>${drinkText(e)}</b>${curGrams>0?`（${curGrams}g酒精）`:''}${(e.drink&&e.drink.note&&e.drink.note!=='没喝'&&e.drink.note!==e.drink.type)?` · ${esc(e.drink.note)}`:''}${(e.drink&&e.drink.who)?` · 和 ${esc(e.drink.who)}`:''}</span>
+      <span class="drink-today">${date===today?'今天':date.slice(5).replace('-','/')}：<b>${drinkText(e)}</b>${curGrams>0?`（${curGrams}g酒精）`:''}${(()=>{const ds=getDrinks(e);const notes=ds.map(d=>d.note).filter(n=>n&&n!=='没喝'&&n!==d.type).join('，');return notes?` · ${esc(notes)}`:'';})()}${(()=>{const w=(e.drinkWho)||(e.drink&&e.drink.who)||'';return w?` · 和 ${esc(w)}`:'';})()}</span>
     </div>
     ${warn?`<div class="drink-warn-box ${warnCls}">${warn}</div>`:''}
     ${sovTxt}
@@ -585,29 +596,44 @@ function drinkCard(e, all){
     <div class="drink-last">${ld?`最近一次 ${ldTxt} · `:''}换算基准：1两白酒≈21g酒精 · 1瓶啤酒≈20g</div>
   </div>`;
 }
-// 快捷加减（白酒两）
+// 快捷加减（白酒两）— 追加到白酒记录或新建
 async function addDrink(date, delta){
   const prev=await dbGet(date);
   const e=prev?JSON.parse(JSON.stringify(prev)):blankEntry(date);
   if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
-  const cur=drinkVal(e);
-  const liang=delta<=-999 ? 0 : Math.max(0, r1(cur+delta));
-  e.drink={ liang, type:'白酒', note:(e.drink&&e.drink.note)||'', who:(e.drink&&e.drink.who)||'' };
-  if(liang<=0){ e.drink={liang:0,type:'',note:'',who:''}; }
+  const whoVal=(e.drinkWho)||(e.drink&&e.drink.who)||'';
+  if(delta<=-999){ e.drinks=[]; e.drinkWho=whoVal; delete e.drink; }
+  else {
+    const ds=getDrinks(e);
+    // 找白酒那条加量，没有就新建
+    let bj=ds.find(d=>d.type==='白酒');
+    const cur=bj?bj.liang:0;
+    const liang=Math.max(0, r1(cur+delta));
+    if(bj){ bj.liang=liang; bj.amount=liang; bj.unit='两'; }
+    else { ds.push({liang, type:'白酒', amount:liang, unit:'两', note:'白酒'}); }
+    e.drinks=ds; e.drinkWho=whoVal; delete e.drink;
+  }
   e.updatedAt=Date.now(); e._ts.life=Date.now();
   if(hasContent(e)) await dbPut(e); else await dbDel(date);
   const g=drinkGrams(e);
-  toast(g>0?`已记：${liang} 两${liangNote(liang)}（${g}g酒精）`:'已清零','ok');
+  toast(g>0?`已记：${drinkText(e)}（${g}g酒精）`:'已清零','ok');
   pushNow(); refreshCurrent();
 }
-// 选酒快捷记录（从卡片或编辑器调用）
+// 选酒快捷记录 — 追加到当天列表
 async function quickDrink(date, type, amount, unit){
   const prev=await dbGet(date);
   const e=prev?JSON.parse(JSON.stringify(prev)):blankEntry(date);
   if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
   const liang=drinkLiang(type, amount, unit);
-  e.drink={ liang, type, amount, unit, note:type, who:(e.drink&&e.drink.who)||'' };
+  const ds=getDrinks(e);
+  // 同类同单位合并
+  let existing=ds.find(d=>d.type===type && d.unit===unit);
+  if(existing){ existing.amount=(existing.amount||0)+amount; existing.liang=drinkLiang(type, existing.amount, unit); }
+  else { ds.push({liang, type, amount, unit, note:type}); }
+  e.drinks=ds;
+  e.drinkWho=(e.drinkWho)||(e.drink&&e.drink.who)||'';
   e.updatedAt=Date.now(); e._ts.life=Date.now();
+  delete e.drink;
   if(hasContent(e)) await dbPut(e); else await dbDel(date);
   const g=drinkGrams(e);
   toast(g>0?`已记：${amount}${unit}${type}（${g}g酒精）`:'已清零','ok');
@@ -654,15 +680,26 @@ async function saveDrinkValue(date, liang, note, addOn){
   const prev=await dbGet(date);
   const e=prev?JSON.parse(JSON.stringify(prev)):blankEntry(date);
   if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
-  const cur=drinkVal(e);
-  const val=liang===0?0:r1(liang+(addOn?cur:0));
-  const oldNote=(e.drink&&e.drink.note)||'';
-  const keepNote=(oldNote==='没喝'&&val>0)?'':oldNote;            // 喝上了就别留着“没喝”
-  e.drink={ liang: val, note: note||keepNote, who:(e.drink&&e.drink.who)||'' };
+  const ds=getDrinks(e);
+  let bj=ds.find(d=>d.type==='白酒');
+  if(liang===0){
+    // 清零：移除白酒
+    if(bj){ ds.splice(ds.indexOf(bj),1); }
+    if(ds.length){ e.drinks=ds; } else { e.drinks=[]; }
+    delete e.drink;
+  } else {
+    const cur=bj?bj.liang:0;
+    const val=r1(liang+(addOn?cur:0));
+    const oldNote=bj?bj.note:'';
+    const keepNote=(oldNote==='没喝'&&val>0)?'':oldNote;
+    if(bj){ bj.liang=val; bj.amount=val; bj.note=note||keepNote||'白酒'; }
+    else { ds.push({liang:val, type:'白酒', amount:val, unit:'两', note:note||'白酒'}); }
+    e.drinks=ds; delete e.drink;
+  }
   e.updatedAt=Date.now(); e._ts.life=Date.now();
   if(hasContent(e)) await dbPut(e); else await dbDel(date);
   pushNow(); refreshCurrent();
-  return val;
+  return liang===0?0:(bj?bj.liang:0);
 }
 window.saveDrinkValue=saveDrinkValue;
 async function applyDrinkVoice(said, mode, date, tip){
@@ -717,41 +754,64 @@ function setDrinkVal(v){ const el=document.getElementById('drinkL'); if(el){ el.
   const h=document.getElementById('drinkHint'); if(h&&v===0) h.textContent='已选：没喝';
 }
 window.setDrinkVal=setDrinkVal;
-// 喝酒编辑器初始化：根据酒类填充单位下拉 + 快捷按钮
-function initDrinkEditor(d){
-  const dd=d||{};
-  const type=dd.type||'白酒';
-  const factors=DRINK_FACTORS[type]||{两:1};
-  const units=Object.keys(factors);
-  // 填单位下拉
-  const usel=document.getElementById('drinkUnit');
-  if(usel){
-    usel.innerHTML=units.map(u=>`<option value="${u}" ${u===dd.unit?'selected':''}>${u}</option>`).join('');
-    if(!dd.unit && units[0]) usel.value=units[0];
-  }
-  // 填快捷按钮
-  const q=document.getElementById('drinkQuick');
-  if(q){
-    const presets={白酒:[[1,'1两'],[2,'2两'],[5,'半斤'],[8,'8两'],[10,'1斤'],[15,'1斤半']],
-      啤酒:[[1,'1瓶'],[2,'2瓶'],[3,'3瓶'],[6,'6瓶'],[12,'1箱']],
-      红酒:[[1,'1杯'],[2,'2杯'],[3,'3杯'],[1,'1瓶']],
-      洋酒:[[1,'1杯'],[2,'2杯'],[3,'3杯']],
-      黄酒:[[1,'1碗'],[2,'2碗'],[1,'1杯']],
-      果酒:[[1,'1杯'],[2,'2杯']]};
-    const ps=presets[type]||[];
-    const unit=units[0]||'两';
-    q.innerHTML=ps.map(([amt,label])=>`<button type="button" class="drink-chip" onclick="pickDrink('${type}',${amt},'${unit}')">${label}</button>`).join('');
-  }
-  // 如果有旧数据，同步状态
-  if(dd.type && dd.amount!=null){
-    window._drinkType=dd.type; window._drinkAmount=dd.amount; window._drinkUnit=dd.unit||units[0];
-  } else if(dd.liang>0){
-    window._drinkType=type; window._drinkAmount=dd.amount||''; window._drinkUnit=dd.unit||units[0];
-  } else {
-    window._drinkType=type; window._drinkAmount=''; window._drinkUnit='';
-  }
+// ===== 多酒类编辑器：列表管理 =====
+window._drinkList=[];
+// 初始化：从已有数据加载
+function initDrinkEditor(drinks){
+  window._drinkList = (drinks && drinks.length) ? JSON.parse(JSON.stringify(drinks)) : [];
+  renderDrinkList();
+  // 初始化单位下拉
+  onDrinkTypeChange();
   updateDrinkHint();
 }
+// 添加当前表单中的酒到列表
+function addDrinkToList(){
+  const type=document.getElementById('drinkTypeSel')?.value||'白酒';
+  const amt=parseFloat(document.getElementById('drinkAmt')?.value||'0');
+  const unit=document.getElementById('drinkUnit')?.value||'';
+  if(!amt || amt<=0 || !unit){ toast('请填数量和单位','err'); return; }
+  const note=document.getElementById('drinkNote')?.value||'';
+  const liang=drinkLiang(type, amt, unit);
+  const g=drinkGramsVal(type, amt, unit);
+  // 同类同单位合并
+  let ex=window._drinkList.find(d=>d.type===type && d.unit===unit);
+  if(ex){ ex.amount=(ex.amount||0)+amt; ex.liang=drinkLiang(type, ex.amount, unit); }
+  else { window._drinkList.push({liang, type, amount:amt, unit, note:note||type}); }
+  // 清空表单
+  const amtEl=document.getElementById('drinkAmt'); if(amtEl) amtEl.value='';
+  const noteEl=document.getElementById('drinkNote'); if(noteEl) noteEl.value='';
+  renderDrinkList();
+  toast(`已加：${amt}${unit}${type}（${g}g）`,'ok');
+  updateDrinkHint();
+}
+window.addDrinkToList=addDrinkToList;
+// 删除列表中某一项
+function removeDrinkFromList(idx){
+  window._drinkList.splice(idx,1);
+  renderDrinkList();
+  updateDrinkHint();
+}
+window.removeDrinkFromList=removeDrinkFromList;
+// 清空列表
+function clearDrinkList(){
+  window._drinkList=[];
+  renderDrinkList();
+  updateDrinkHint();
+}
+window.clearDrinkList=clearDrinkList;
+// 渲染已添加列表
+function renderDrinkList(){
+  const area=document.getElementById('drinkListArea');
+  if(!area) return;
+  if(!window._drinkList.length){ area.innerHTML=''; return; }
+  const totalG=window._drinkList.reduce((s,d)=>s+(d.type&&d.amount!=null&&d.unit?drinkGramsVal(d.type,d.amount,d.unit):Math.round((d.liang||0)*21)),0);
+  area.innerHTML=`<div class="drink-added-list">${window._drinkList.map((d,i)=>{
+    const g=d.type&&d.amount!=null&&d.unit?drinkGramsVal(d.type,d.amount,d.unit):Math.round((d.liang||0)*21);
+    const label=d.amount&&d.unit?d.amount+d.unit+d.type:d.liang+'两';
+    return `<div class="drink-added-item"><span>${label}</span><span class="drink-added-g">${g}g</span><button type="button" class="drink-del" onclick="removeDrinkFromList(${i})">✕</button></div>`;
+  }).join('')}</div><div class="drink-added-total">合计 ${totalG}g 酒精</div>`;
+}
+window.renderDrinkList=renderDrinkList;
 window.initDrinkEditor=initDrinkEditor;
 // 切换酒类时更新单位下拉和快捷按钮
 function onDrinkTypeChange(){
@@ -947,7 +1007,7 @@ function mergeEntries(loc,rem){
   out._changed=changed;
   return out;
 }
-function hasContent(e){ return (e.mood&&(e.mood.v!=null||e.mood.note))||(e.sleep&&(e.sleep.h!=null||e.sleep.q))||(e.work&&(e.work.hours||e.work.summary||e.work.tasks.length))||e.exercise.length||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))||(e.drink&&e.drink.liang>0)||e.weight||e.note||(e.photos&&e.photos.length); }
+function hasContent(e){ return (e.mood&&(e.mood.v!=null||e.mood.note))||(e.sleep&&(e.sleep.h!=null||e.sleep.q))||(e.work&&(e.work.hours||e.work.summary||e.work.tasks.length))||e.exercise.length||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))||getDrinks(e).length>0||e.weight||e.note||(e.photos&&e.photos.length); }
 
 function moodTile(e){
   const m=MOOD.find(x=>x[1]==''+(e.mood?.v));
@@ -978,7 +1038,7 @@ function lifeTile(e){
   const meals=[d.breakfast,d.lunch,d.dinner].filter(Boolean);
   if(meals.length) parts.push(`三餐 ${meals.length}/3`);
   if(d.water) parts.push(`水 ${d.water}杯`);
-  if(e.drink&&e.drink.liang) parts.push(`酒 ${e.drink.liang} 两`);
+  const ds=getDrinks(e); if(ds.length) parts.push(`酒 ${drinkText(e)}`);
   if(e.weight) parts.push(`<span class="quant">${e.weight}</span>kg`);
   return tile('t-life','居','起居', parts.length?parts.join(' · '):empt('睡眠·饮食·体重'),'life');
 }
@@ -1008,7 +1068,7 @@ async function openEditor(date, track){
   if(EDITOR_TRACK==='mood') renderMood(e.mood?.v ?? null);
   if(EDITOR_TRACK==='life') renderRate('sq', e.sleep?.q ?? null);
   if(EDITOR_TRACK==='exercise') renderExList();
-  if(EDITOR_TRACK==='drink') initDrinkEditor(e.drink);
+  if(EDITOR_TRACK==='drink') initDrinkEditor(getDrinks(e));
   $$('#modalBody .mic-btn').forEach(b=>b.addEventListener('click',()=>micToggle(b.dataset.mic)));
 }
 function closeEditor(){ if(MIC_REC){ try{MIC_REC.stop();}catch(e){} } $('#modal').hidden=true; document.body.style.overflow=''; }
@@ -1077,42 +1137,39 @@ function editorHtml(e, track){
   }
 
   if(track==='drink'){
-    const cur=e.drink&&e.drink.liang?e.drink.liang:'';
-    const curType=(e.drink&&e.drink.type)||'';
-    const curAmt=(e.drink&&e.drink.amount)||'';
-    const curUnit=(e.drink&&e.drink.unit)||'';
-    const note=(e.drink&&e.drink.note)||'';
-    const who=(e.drink&&e.drink.who)||'';
+    const ds=getDrinks(e);
+    const who=(e.drinkWho)||(e.drink&&e.drink.who)||'';
     return `
     <div class="field">
       <span class="label">今天喝了什么</span>
+      <div id="drinkListArea" class="drink-list-area"></div>
       <div class="drink-edit-row">
         <select id="drinkTypeSel" onchange="onDrinkTypeChange()" class="drink-sel">
-          ${['白酒','啤酒','红酒','洋酒','黄酒','果酒'].map(t=>`<option value="${t}" ${t===curType||(!curType&&t==='白酒')?'selected':''}>${t}</option>`).join('')}
+          ${['白酒','啤酒','红酒','洋酒','黄酒','果酒'].map(t=>`<option value="${t}" ${t==='白酒'?'selected':''}>${t}</option>`).join('')}
         </select>
-        <input type="number" id="drinkAmt" class="drink-num" placeholder="数量" min="0" step="0.5" value="${curAmt}" oninput="onDrinkManualChange()">
+        <input type="number" id="drinkAmt" class="drink-num" placeholder="数量" min="0" step="0.5" value="" oninput="onDrinkManualChange()">
         <select id="drinkUnit" class="drink-sel" onchange="onDrinkManualChange()">
           <option value="">单位</option>
         </select>
       </div>
       <div class="drink-edit-row" style="margin-top:6px">
-        <button type="button" class="drink-chip drink-zero" onclick="setDrinkVal(0)">🚫 今天没喝</button>
+        <button type="button" class="drink-chip" onclick="addDrinkToList()">＋ 再加一种酒</button>
+        <button type="button" class="drink-chip drink-zero" onclick="clearDrinkList()">🚫 全部清空</button>
       </div>
       <div class="drink-quick" id="drinkQuick"></div>
       <div class="drink-tip" id="drinkHint"></div>
-      <input type="hidden" id="drinkL" value="${cur}">
     </div>
     <div class="field">
       <span class="label">语音记</span>
       <div class="mic-bar">
         <button type="button" class="vbtn" id="drinkVoiceBtnM" onclick="drinkVoice('modal')"><span class="mic-i">🎤</span> 语音记</button>
-        <span class="mic-hint">说「两瓶啤酒」「半斤白酒」「11瓶啤酒」</span>
+        <span class="mic-hint">说「两瓶啤酒」「半斤白酒」可多次追加</span>
       </div>
       <div class="drink-tip" id="drinkTipM"></div>
     </div>
     <div class="field">
       <span class="label">备注</span>
-      <input type="text" id="drinkNote" value="${esc(note===curType?'':note)}" placeholder="可选：如 跟同事聚餐">
+      <input type="text" id="drinkNote" value="" placeholder="可选：如 跟同事聚餐">
     </div>
     <div class="field">
       <span class="label">跟谁喝</span>
@@ -1142,7 +1199,7 @@ function editorHtml(e, track){
     </div>
     <div class="field">
       <span class="label">喝酒（两）</span>
-      <input type="text" id="drinkL" autocomplete="off" spellcheck="false" value="${e.drink&&e.drink.liang?e.drink.liang:''}" placeholder="数字（两）：5、7.5，或写 半斤 / 一斤半 / 三两；没喝留空" oninput="drinkInputHint()">
+      <input type="text" id="drinkL" autocomplete="off" spellcheck="false" value="${(()=>{const ds=getDrinks(e);const bj=ds.find(d=>d.type==='白酒');return bj?bj.liang:''})()}" placeholder="数字（两）：5、7.5，或写 半斤 / 一斤半 / 三两；没喝留空" oninput="drinkInputHint()">
     </div>
     <div class="field">
       <span class="label">体重（kg）</span>
@@ -1434,11 +1491,23 @@ function smartSave(){
     if(r.diet.snacks) e.diet.snacks=r.diet.snacks;
     if(r.diet.water){ e.diet.water=r.diet.water; parts.push('饮水 '+r.diet.water+'杯'); }
     if(r.weight!=null){ e.weight=r.weight; parts.push('体重 '+r.weight+'kg'); }
-    if(r.drink!=null){ e.drink={ n:0, liang:r.drink };
-      if(r.drinkType){ e.drink.type=r.drinkType; e.drink.note=r.drinkType;
-        if(r.drinkAmount!=null) e.drink.amount=r.drinkAmount; if(r.drinkUnit) e.drink.unit=r.drinkUnit;
-        parts.push('喝酒 '+r.drinkAmount+r.drinkUnit+r.drinkType+'（折算'+r.drink+'两）');
-      } else { parts.push('喝酒 '+r.drink+'两'); }
+    if(r.drink!=null){
+      if(r.drinkType && r.drinkAmount!=null && r.drinkUnit){
+        const liang=drinkLiang(r.drinkType, r.drinkAmount, r.drinkUnit);
+        const ds=getDrinks(e);
+        let ex=ds.find(d=>d.type===r.drinkType && d.unit===r.drinkUnit);
+        if(ex){ ex.amount=(ex.amount||0)+r.drinkAmount; ex.liang=drinkLiang(r.drinkType, ex.amount, r.drinkUnit); }
+        else { ds.push({liang, type:r.drinkType, amount:r.drinkAmount, unit:r.drinkUnit, note:r.drinkType}); }
+        e.drinks=ds; delete e.drink;
+        parts.push('喝酒 '+r.drinkAmount+r.drinkUnit+r.drinkType);
+      } else if(r.drink>0){
+        const ds=getDrinks(e);
+        let bj=ds.find(d=>d.type==='白酒');
+        if(bj){ bj.liang=r.drink; bj.amount=r.drink; }
+        else { ds.push({liang:r.drink, type:'白酒', amount:r.drink, unit:'两', note:'白酒'}); }
+        e.drinks=ds; delete e.drink;
+        parts.push('喝酒 '+r.drink+'两');
+      }
     }
     if(r.note){ e.note=(e.note?e.note+'\n':'')+r.note; parts.push('笔记'); }
     e.date=EDIT_DATE; e.updatedAt=Date.now();
@@ -1543,26 +1612,29 @@ async function saveEditor(){
     e._ts.exercise=Date.now();
   }
   if(track==='drink'){
-    const raw=val('drinkL')||'';
-    const lv=parseFloat(raw)||0;
-    if(isNaN(lv)){ toast('请先选酒类或填数量','err'); return; }
-    const dNote=val('drinkNote')||'';
-    const dType=window._drinkType||'', dAmt=window._drinkAmount, dUnit=window._drinkUnit;
-    if(lv<=0){ e.drink={liang:0,type:'',note:'',who:val('drinkWho')||''}; }
-    else if(dType && dAmt!=null && dUnit){
-      e.drink={ liang:lv, type:dType, amount:dAmt, unit:dUnit, note:dNote||dType, who:val('drinkWho')||'' };
+    // 如果表单里有未加入的酒，先加入列表
+    const formAmt=parseFloat(document.getElementById('drinkAmt')?.value||'0');
+    const formUnit=document.getElementById('drinkUnit')?.value||'';
+    if(formAmt>0 && formUnit){ addDrinkToList(); }
+    // 保存列表
+    const dWho=val('drinkWho')||'';
+    if(window._drinkList.length){
+      e.drinks=window._drinkList;
+      e.drinkWho=dWho;
+      delete e.drink;
     } else {
-      // 白酒直接填数字
-      e.drink={ liang:lv, type:'白酒', note:dNote||'', who:val('drinkWho')||'' };
+      e.drinks=[];
+      e.drinkWho=dWho;
+      delete e.drink;
     }
     e._ts.life=Date.now();
-    window._drinkType=''; window._drinkAmount=''; window._drinkUnit='';
+    window._drinkList=[];
   }
   if(track==='life'){
     if(val('sleepH')!==undefined) e.sleep={ h:num('sleepH'), q:EDITSLEEP_Q };
     e.diet={ breakfast:val('dietB')||'', lunch:val('dietL')||'', dinner:val('dietD')||'', snacks:val('dietS')||'', water:+val('dietW')||0, note:val('dietN')||'' };
     if(val('weight')!==undefined) e.weight=num('weight');
-    if(val('drinkL')!==undefined){ const lv=drinkInputToLiang(val('drinkL')); if(!isNaN(lv)) e.drink={ liang: Math.max(0, lv), note:(e.drink&&e.drink.note)||'' }; }
+    if(val('drinkL')!==undefined){ const lv=drinkInputToLiang(val('drinkL')); if(!isNaN(lv) && lv>0){ const ds=getDrinks(e); let bj=ds.find(d=>d.type==='白酒'); if(bj){ bj.liang=lv; bj.amount=lv; } else { ds.push({liang:lv, type:'白酒', amount:lv, unit:'两', note:'白酒'}); } e.drinks=ds; delete e.drink; } }
     e._ts.life=Date.now();
   }
 
@@ -1579,8 +1651,8 @@ async function deleteEditor(){
   if(track==='mood'){ e.mood={v:null,note:''}; e.note=''; e.photos=undefined; e._ts=e._ts||{}; e._ts.mood=Date.now(); }
   if(track==='work'){ e.work={hours:null,tasks:[],summary:''}; e._ts=e._ts||{}; e._ts.work=Date.now(); }
   if(track==='exercise'){ e.exercise=[]; e._ts=e._ts||{}; e._ts.exercise=Date.now(); }
-  if(track==='drink'){ e.drink={liang:0,note:'',who:''}; e._ts=e._ts||{}; e._ts.life=Date.now(); }
-  if(track==='life'){ e.sleep={h:null,q:null}; e.diet={breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}; e.drink={liang:0}; e.weight=null; e._ts=e._ts||{}; e._ts.life=Date.now(); }
+  if(track==='drink'){ e.drinks=[]; e.drinkWho=''; delete e.drink; e._ts=e._ts||{}; e._ts.life=Date.now(); }
+  if(track==='life'){ e.sleep={h:null,q:null}; e.diet={breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}; e.drinks=[]; e.drinkWho=''; delete e.drink; e.weight=null; e._ts=e._ts||{}; e._ts.life=Date.now(); }
   e.updatedAt=Date.now(); if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
   if(hasContent(e)){ await dbPut(e); toast(`已清除${TRACK_NAMES[track]}内容`,'ok'); }
   else { await dbDel(EDIT_DATE); toast('当日已无内容，记录已清空','ok'); }
@@ -1759,7 +1831,7 @@ async function renderStats(){
     </div>
     ${drinkRows.length?`<div class="card">
       <div class="section-title">喝酒明细 · 几月几号 几两</div>
-      <div class="drink-list">${drinkRows.map(r=>{ const e=all[r.date]; const who=e&&e.drink&&e.drink.who?e.drink.who:''; return `<div class="drink-edit-row"><span class="dl-date">${Number(r.date.slice(5,7))}月${Number(r.date.slice(8,10))}日 周${'日一二三四五六'[new Date(r.date+'T00:00:00').getDay()]}</span><span class="dl-bar"><i style="width:${Math.max(6,Math.round(r.liang/maxLi*100))}%"></i></span><span class="dl-val">${r.liang} 两${liangNote(r.liang)}${who?' · '+esc(who):''}</span></div>`; }).join('')}</div>
+      <div class="drink-list">${drinkRows.map(r=>{ const e=all[r.date]; const who=(e&&(e.drinkWho||(e.drink&&e.drink.who)||''))||''; return `<div class="drink-edit-row"><span class="dl-date">${Number(r.date.slice(5,7))}月${Number(r.date.slice(8,10))}日 周${'日一二三四五六'[new Date(r.date+'T00:00:00').getDay()]}</span><span class="dl-bar"><i style="width:${Math.max(6,Math.round(r.liang/maxLi*100))}%"></i></span><span class="dl-val">${drinkText(e)}${who?' · '+esc(who):''}</span></div>`; }).join('')}</div>
       <div class="drink-total">合计 <b>${r1(drinkTotal/LIANG_JIN)}</b> 斤<span class="dt-sub">（${drinkTotal} 两）</span> · ${drinkDays} 天有喝 · 最多一天 ${maxLi} 两</div>
     </div>`:''}
     ${drinkBuddy(inRange)}
@@ -1786,7 +1858,7 @@ async function doSearch(q){
     const box=$('#searchResults'); if(!q||q.trim().length<2){ box.innerHTML=''; return; }
     const all=await dbAllMap(); const kw=q.trim().toLowerCase();
     const hits=Object.values(all).filter(e=>{
-      const fields=[e.mood?.note,e.note,e.work?.summary,e.diet?.note,e.drink?.who,e.work?.tasks,JSON.stringify(e.diet||{}),e.tags].join(' ').toLowerCase();
+      const fields=[e.mood?.note,e.note,e.work?.summary,e.diet?.note,(e.drinkWho||(e.drink&&e.drink.who)||''),drinkText(e),e.work?.tasks,JSON.stringify(e.diet||{}),e.tags].join(' ').toLowerCase();
       return fields.includes(kw);
     }).sort((a,b)=>b.date.localeCompare(a.date));
     box.innerHTML=hits.length?hits.slice(0,30).map(e=>{
