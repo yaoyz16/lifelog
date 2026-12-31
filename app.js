@@ -506,7 +506,7 @@ function drinkCard(e, all){
     </div>
     <div class="drink-acts">
       ${DRINK_STEP.map((v,i)=>`<button type="button" onclick="addDrink('${date}',${v})" title="加 ${v} 两${v===5?'（半斤）':''}">${['＋1两','＋2两','＋半斤'][i]}</button>`).join('')}
-      <button type="button" class="ghost" onclick="openEditor('${date}','drink')">📋 选酒记录</button>
+      <button type="button" class="ghost" onclick="openEditor('${date}','drink')">改数量 / 备注</button>
     </div>
     <div class="drink-acts" style="margin-top:8px">
       <button type="button" class="vbtn" id="drinkVoiceBtn" onclick="drinkVoice('card','${date}')"><span class="mic-i">🎤</span> 语音记</button>
@@ -646,19 +646,114 @@ function setDrinkVal(v){ const el=document.getElementById('drinkL'); if(el){ el.
   const h=document.getElementById('drinkHint'); if(h&&v===0) h.textContent='已选：没喝';
 }
 window.setDrinkVal=setDrinkVal;
+// 喝酒编辑器初始化：根据酒类填充单位下拉 + 快捷按钮
+function initDrinkEditor(d){
+  const dd=d||{};
+  const type=dd.type||'白酒';
+  const factors=DRINK_FACTORS[type]||{两:1};
+  const units=Object.keys(factors);
+  // 填单位下拉
+  const usel=document.getElementById('drinkUnit');
+  if(usel){
+    usel.innerHTML=units.map(u=>`<option value="${u}" ${u===dd.unit?'selected':''}>${u}</option>`).join('');
+    if(!dd.unit && units[0]) usel.value=units[0];
+  }
+  // 填快捷按钮
+  const q=document.getElementById('drinkQuick');
+  if(q){
+    const presets={白酒:[[1,'1两'],[2,'2两'],[5,'半斤'],[8,'8两'],[10,'1斤'],[15,'1斤半']],
+      啤酒:[[1,'1瓶'],[2,'2瓶'],[3,'3瓶'],[6,'6瓶'],[12,'1箱']],
+      红酒:[[1,'1杯'],[2,'2杯'],[3,'3杯'],[1,'1瓶']],
+      洋酒:[[1,'1杯'],[2,'2杯'],[3,'3杯']],
+      黄酒:[[1,'1碗'],[2,'2碗'],[1,'1杯']],
+      果酒:[[1,'1杯'],[2,'2杯']]};
+    const ps=presets[type]||[];
+    const unit=units[0]||'两';
+    q.innerHTML=ps.map(([amt,label])=>`<button type="button" class="drink-chip" onclick="pickDrink('${type}',${amt},'${unit}')">${label}</button>`).join('');
+  }
+  // 如果有旧数据，同步状态
+  if(dd.type && dd.amount!=null){
+    window._drinkType=dd.type; window._drinkAmount=dd.amount; window._drinkUnit=dd.unit||units[0];
+  } else if(dd.liang>0){
+    window._drinkType=type; window._drinkAmount=dd.amount||''; window._drinkUnit=dd.unit||units[0];
+  } else {
+    window._drinkType=type; window._drinkAmount=''; window._drinkUnit='';
+  }
+  updateDrinkHint();
+}
+window.initDrinkEditor=initDrinkEditor;
+// 切换酒类时更新单位下拉和快捷按钮
+function onDrinkTypeChange(){
+  const type=document.getElementById('drinkTypeSel')?.value||'白酒';
+  const factors=DRINK_FACTORS[type]||{两:1};
+  const units=Object.keys(factors);
+  const usel=document.getElementById('drinkUnit');
+  if(usel){
+    usel.innerHTML=units.map(u=>`<option value="${u}">${u}</option>`).join('');
+    usel.value=units[0];
+  }
+  // 重填快捷按钮
+  const q=document.getElementById('drinkQuick');
+  if(q){
+    const presets={白酒:[[1,'1两'],[2,'2两'],[5,'半斤'],[8,'8两'],[10,'1斤'],[15,'1斤半']],
+      啤酒:[[1,'1瓶'],[2,'2瓶'],[3,'3瓶'],[6,'6瓶'],[12,'1箱']],
+      红酒:[[1,'1杯'],[2,'2杯'],[3,'3杯'],[1,'1瓶']],
+      洋酒:[[1,'1杯'],[2,'2杯'],[3,'3杯']],
+      黄酒:[[1,'1碗'],[2,'2碗'],[1,'1杯']],
+      果酒:[[1,'1杯'],[2,'2杯']]};
+    const ps=presets[type]||[];
+    const unit=units[0]||'两';
+    q.innerHTML=ps.map(([amt,label])=>`<button type="button" class="drink-chip" onclick="pickDrink('${type}',${amt},'${unit}')">${label}</button>`).join('');
+  }
+  onDrinkManualChange();
+}
+window.onDrinkTypeChange=onDrinkTypeChange;
+// 手动改数量/单位时同步
+function onDrinkManualChange(){
+  const type=document.getElementById('drinkTypeSel')?.value||'白酒';
+  const amt=parseFloat(document.getElementById('drinkAmt')?.value||'0');
+  const unit=document.getElementById('drinkUnit')?.value||'';
+  if(amt>0 && unit){
+    const liang=drinkLiang(type, amt, unit);
+    const el=document.getElementById('drinkL'); if(el) el.value=liang;
+    window._drinkType=type; window._drinkAmount=amt; window._drinkUnit=unit;
+  } else {
+    window._drinkType=type; window._drinkAmount=''; window._drinkUnit=unit;
+  }
+  updateDrinkHint();
+}
+window.onDrinkManualChange=onDrinkManualChange;
+// 更新提示
+function updateDrinkHint(){
+  const h=document.getElementById('drinkHint'); if(!h) return;
+  const type=window._drinkType||'', amt=window._drinkAmount, unit=window._drinkUnit;
+  if(amt && unit && type){
+    const liang=drinkLiang(type, amt, unit);
+    h.textContent='✅ '+amt+unit+type+'（≈'+liang+'两 / '+r1(liang/LIANG_JIN)+'斤）';
+  } else {
+    const el=document.getElementById('drinkL');
+    const v=parseFloat(el?.value||'0');
+    if(v===0) h.textContent='已选：没喝';
+    else h.textContent='= '+v+' 两'+(v>=10?'（'+r1(v/LIANG_JIN)+'斤）':'');
+  }
+}
+window.updateDrinkHint=updateDrinkHint;
 function setDrinkType(v, type, amount, unit){ const el=document.getElementById('drinkL'); if(el){ el.value=v; el.focus(); drinkInputHint(); }
   window._drinkType=type||''; window._drinkAmount=amount||''; window._drinkUnit=unit||'';
   const h=document.getElementById('drinkHint'); if(h) h.textContent='已选：'+(amount||'')+unit+type+'（≈'+v+'两）';
 }
 window.setDrinkType=setDrinkType;
-// 编辑器快捷选酒：填入隐藏字段 + 提示
+// 编辑器快捷选酒：填入隐藏字段 + 同步输入框 + 提示
 function pickDrink(type, amount, unit){
   const liang=drinkLiang(type, amount, unit);
   const el=document.getElementById('drinkL'); if(el) el.value=liang;
   window._drinkType=type; window._drinkAmount=amount; window._drinkUnit=unit;
-  const nEl=document.getElementById('drinkNote'); if(nEl) nEl.value=type;
-  const h=document.getElementById('drinkHint');
-  if(h) h.textContent='✅ '+amount+unit+type+'（≈'+liang+'两）';
+  // 同步输入框
+  const amtEl=document.getElementById('drinkAmt'); if(amtEl) amtEl.value=amount;
+  const unitEl=document.getElementById('drinkUnit'); if(unitEl) unitEl.value=unit;
+  const typeEl=document.getElementById('drinkTypeSel'); if(typeEl) typeEl.value=type;
+  const nEl=document.getElementById('drinkNote'); if(nEl && !nEl.value) nEl.value=type;
+  updateDrinkHint();
 }
 window.pickDrink=pickDrink;
 // 手动填入
@@ -841,6 +936,7 @@ async function openEditor(date, track){
   if(EDITOR_TRACK==='mood') renderMood(e.mood?.v ?? null);
   if(EDITOR_TRACK==='life') renderRate('sq', e.sleep?.q ?? null);
   if(EDITOR_TRACK==='exercise') renderExList();
+  if(EDITOR_TRACK==='drink') initDrinkEditor(e.drink);
   $$('#modalBody .mic-btn').forEach(b=>b.addEventListener('click',()=>micToggle(b.dataset.mic)));
 }
 function closeEditor(){ if(MIC_REC){ try{MIC_REC.stop();}catch(e){} } $('#modal').hidden=true; document.body.style.overflow=''; }
@@ -911,51 +1007,42 @@ function editorHtml(e, track){
   if(track==='drink'){
     const cur=e.drink&&e.drink.liang?e.drink.liang:'';
     const curType=(e.drink&&e.drink.type)||'';
+    const curAmt=(e.drink&&e.drink.amount)||'';
+    const curUnit=(e.drink&&e.drink.unit)||'';
     const note=(e.drink&&e.drink.note)||'';
     const who=(e.drink&&e.drink.who)||'';
     return `
     <div class="field">
-      <span class="label">选酒类 → 点数量，自动记录</span>
-      ${DRINK_PRESETS.map(p=>`
-        <div class="chips" style="margin-top:${p.type==='白酒'?'0':'6px'}">
-          <span class="chip-label" style="font-size:13px;color:#666;margin-right:4px;min-width:42px;display:inline-block">${p.emoji} ${p.type}</span>
-          ${p.opts.map(([amt,label,unit])=>`<button type="button" class="drink-chip" onclick="pickDrink('${p.type}',${amt},'${unit}')">${label}</button>`).join('')}
-        </div>`).join('')}
-      <div class="chips" style="margin-top:8px">
-        <button type="button" class="drink-chip" onclick="setDrinkVal(0)" style="background:#f5f0e8">🚫 没喝</button>
-      </div>
-    </div>
-    <div class="field">
-      <span class="label">或手动填写</span>
-      <div style="display:flex;gap:8px;align-items:center">
-        <input type="number" id="drinkAmt" style="width:80px" placeholder="数量" min="0" step="0.5" value="${e.drink&&e.drink.amount?e.drink.amount:''}">
-        <select id="drinkUnit" style="width:70px">
-          ${['两','斤','瓶','听','罐','杯','碗','shot'].map(u=>`<option value="${u}">${u}</option>`).join('')}
+      <span class="label">今天喝了什么</span>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <select id="drinkTypeSel" onchange="onDrinkTypeChange()" style="flex:1;min-width:90px">
+          ${['白酒','啤酒','红酒','洋酒','黄酒','果酒'].map(t=>`<option value="${t}" ${t===curType||(!curType&&t==='白酒')?'selected':''}>${t}</option>`).join('')}
         </select>
-        <select id="drinkTypeSel" style="width:90px">
-          ${['白酒','啤酒','红酒','洋酒','黄酒','果酒'].map(t=>`<option value="${t}" ${t===curType?'selected':''}>${t}</option>`).join('')}
+        <input type="number" id="drinkAmt" style="width:70px" placeholder="数量" min="0" step="0.5" value="${curAmt}" oninput="onDrinkManualChange()">
+        <select id="drinkUnit" style="width:70px" onchange="onDrinkManualChange()">
+          <option value="">单位</option>
         </select>
-        <button type="button" class="btn" onclick="manualDrink()">填入</button>
+        <button type="button" class="ghost" onclick="setDrinkVal(0)">🚫没喝</button>
       </div>
-      <input type="hidden" id="drinkL" value="${cur}">
+      <div class="drink-quick" id="drinkQuick" style="margin-top:8px"></div>
       <div class="drink-tip" id="drinkHint"></div>
+      <input type="hidden" id="drinkL" value="${cur}">
     </div>
     <div class="field">
       <span class="label">语音记录</span>
       <div class="mic-bar">
         <button type="button" class="vbtn" id="drinkVoiceBtnM" onclick="drinkVoice('modal')"><span class="mic-i">🎤</span> 语音记</button>
-        <span class="mic-hint">说「两瓶啤酒」「半斤白酒」「一杯红酒」</span>
+        <span class="mic-hint">说「两瓶啤酒」「半斤白酒」「一杯红酒」「11瓶啤酒」</span>
       </div>
       <div class="drink-tip" id="drinkTipM"></div>
     </div>
     <div class="field">
       <span class="label">备注</span>
-      <input type="text" id="drinkNote" value="${esc(note===curType?'':note)}" placeholder="自动填酒类，可改：如 跟同事聚餐">
+      <input type="text" id="drinkNote" value="${esc(note===curType?'':note)}" placeholder="可选：如 跟同事聚餐">
     </div>
     <div class="field">
       <span class="label">跟谁喝</span>
       <input type="text" id="drinkWho" value="${esc(who)}" placeholder="人名，多个用空格隔开：申飞 老王 小李">
-      <div class="small muted" style="margin-top:4px">填了人名就能在统计里汇总跟谁喝得多</div>
     </div>`;
   }  if(track==='life'){
     return `
