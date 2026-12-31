@@ -431,7 +431,7 @@ function drinkBuddy(arr){
   if(!rows.length) return '';
   const maxL=rows[0][1].liang;
   return `<div class="card"><div class="section-title">🍻 酒友汇总</div>
-    <div class="drink-list">${rows.map(([n,d])=>`<div class="drink-row"><span class="dl-date">${esc(n)}</span><span class="dl-bar"><i style="width:${Math.max(8,Math.round(d.liang/maxL*100))}%"></i></span><span class="dl-val">${r1(d.liang/LIANG_JIN)} 斤 · ${d.days} 次</span></div>`).join('')}</div>
+    <div class="drink-list">${rows.map(([n,d])=>`<div class="drink-edit-row"><span class="dl-date">${esc(n)}</span><span class="dl-bar"><i style="width:${Math.max(8,Math.round(d.liang/maxL*100))}%"></i></span><span class="dl-val">${r1(d.liang/LIANG_JIN)} 斤 · ${d.days} 次</span></div>`).join('')}</div>
     <div class="small muted" style="margin-top:8px">按饮酒量排序，${rows.length} 位酒友</div></div>`;
 }
 function liangNote(v){ return v>=LIANG_JIN ? `（${r1(v/LIANG_JIN)} 斤）` : ''; }
@@ -1014,25 +1014,27 @@ function editorHtml(e, track){
     return `
     <div class="field">
       <span class="label">今天喝了什么</span>
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-        <select id="drinkTypeSel" onchange="onDrinkTypeChange()" style="flex:1;min-width:90px">
+      <div class="drink-edit-row">
+        <select id="drinkTypeSel" onchange="onDrinkTypeChange()" class="drink-sel">
           ${['白酒','啤酒','红酒','洋酒','黄酒','果酒'].map(t=>`<option value="${t}" ${t===curType||(!curType&&t==='白酒')?'selected':''}>${t}</option>`).join('')}
         </select>
-        <input type="number" id="drinkAmt" style="width:70px" placeholder="数量" min="0" step="0.5" value="${curAmt}" oninput="onDrinkManualChange()">
-        <select id="drinkUnit" style="width:70px" onchange="onDrinkManualChange()">
+        <input type="number" id="drinkAmt" class="drink-num" placeholder="数量" min="0" step="0.5" value="${curAmt}" oninput="onDrinkManualChange()">
+        <select id="drinkUnit" class="drink-sel" onchange="onDrinkManualChange()">
           <option value="">单位</option>
         </select>
-        <button type="button" class="ghost" onclick="setDrinkVal(0)">🚫没喝</button>
       </div>
-      <div class="drink-quick" id="drinkQuick" style="margin-top:8px"></div>
+      <div class="drink-edit-row" style="margin-top:6px">
+        <button type="button" class="drink-chip drink-zero" onclick="setDrinkVal(0)">🚫 今天没喝</button>
+      </div>
+      <div class="drink-quick" id="drinkQuick"></div>
       <div class="drink-tip" id="drinkHint"></div>
       <input type="hidden" id="drinkL" value="${cur}">
     </div>
     <div class="field">
-      <span class="label">语音记录</span>
+      <span class="label">语音记</span>
       <div class="mic-bar">
         <button type="button" class="vbtn" id="drinkVoiceBtnM" onclick="drinkVoice('modal')"><span class="mic-i">🎤</span> 语音记</button>
-        <span class="mic-hint">说「两瓶啤酒」「半斤白酒」「一杯红酒」「11瓶啤酒」</span>
+        <span class="mic-hint">说「两瓶啤酒」「半斤白酒」「11瓶啤酒」</span>
       </div>
       <div class="drink-tip" id="drinkTipM"></div>
     </div>
@@ -1042,7 +1044,7 @@ function editorHtml(e, track){
     </div>
     <div class="field">
       <span class="label">跟谁喝</span>
-      <input type="text" id="drinkWho" value="${esc(who)}" placeholder="人名，多个用空格隔开：申飞 老王 小李">
+      <input type="text" id="drinkWho" value="${esc(who)}" placeholder="人名，多个用空格隔开">
     </div>`;
   }  if(track==='life'){
     return `
@@ -1685,7 +1687,7 @@ async function renderStats(){
     </div>
     ${drinkRows.length?`<div class="card">
       <div class="section-title">喝酒明细 · 几月几号 几两</div>
-      <div class="drink-list">${drinkRows.map(r=>{ const e=all[r.date]; const who=e&&e.drink&&e.drink.who?e.drink.who:''; return `<div class="drink-row"><span class="dl-date">${Number(r.date.slice(5,7))}月${Number(r.date.slice(8,10))}日 周${'日一二三四五六'[new Date(r.date+'T00:00:00').getDay()]}</span><span class="dl-bar"><i style="width:${Math.max(6,Math.round(r.liang/maxLi*100))}%"></i></span><span class="dl-val">${r.liang} 两${liangNote(r.liang)}${who?' · '+esc(who):''}</span></div>`; }).join('')}</div>
+      <div class="drink-list">${drinkRows.map(r=>{ const e=all[r.date]; const who=e&&e.drink&&e.drink.who?e.drink.who:''; return `<div class="drink-edit-row"><span class="dl-date">${Number(r.date.slice(5,7))}月${Number(r.date.slice(8,10))}日 周${'日一二三四五六'[new Date(r.date+'T00:00:00').getDay()]}</span><span class="dl-bar"><i style="width:${Math.max(6,Math.round(r.liang/maxLi*100))}%"></i></span><span class="dl-val">${r.liang} 两${liangNote(r.liang)}${who?' · '+esc(who):''}</span></div>`; }).join('')}</div>
       <div class="drink-total">合计 <b>${r1(drinkTotal/LIANG_JIN)}</b> 斤<span class="dt-sub">（${drinkTotal} 两）</span> · ${drinkDays} 天有喝 · 最多一天 ${maxLi} 两</div>
     </div>`:''}
     ${drinkBuddy(inRange)}
