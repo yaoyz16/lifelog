@@ -1220,19 +1220,19 @@ async function renderStats(){
     </div>
     <div class="card" style="margin-top:14px">
       <div class="section-title">${bucketLabel(R)} · 工作时长（小时）</div>
-      <div class="chart">${barChart(buckets.map(b=>({l:b.label,v:b.work})))}</div>
+      <div class="chart">${barChart(buckets.map(b=>({l:b.label,v:b.work})),'h')}</div>
     </div>
     <div class="card">
       <div class="section-title">${bucketLabel(R)} · 心情趋势</div>
-      <div class="chart">${lineChart(buckets.map(b=>({l:b.label,v:b.mood})))}</div>
+      <div class="chart">${lineChart(buckets.map(b=>({l:b.label,v:b.mood})), '#c2553b','心情')}</div>
     </div>
     <div class="card">
       <div class="section-title">${bucketLabel(R)} · 运动时长（分钟）</div>
-      <div class="chart">${barChart(buckets.map(b=>({l:b.label,v:b.ex})))}</div>
+      <div class="chart">${barChart(buckets.map(b=>({l:b.label,v:b.ex})),'min')}</div>
     </div>
     <div class="card">
       <div class="section-title">${bucketLabel(R)} · 喝酒（斤）</div>
-      ${drinkTotal?`<div class="chart">${barChart(buckets.map(b=>({l:b.label,v:r1((b.drink||0)/LIANG_JIN)})))}</div>`:'<div class="note-empty">这段时间还没有喝酒记录</div>'}
+      ${drinkTotal?`<div class="chart">${barChart(buckets.map(b=>({l:b.label,v:r1((b.drink||0)/LIANG_JIN)})),'斤')}</div>`:'<div class="note-empty">这段时间还没有喝酒记录</div>'}
     </div>
     ${drinkRows.length?`<div class="card">
       <div class="section-title">喝酒明细 · 几月几号 几两</div>
@@ -1248,7 +1248,7 @@ async function renderStats(){
       <div class="section-title">心情分布</div>
       <div class="chart">${moodBars(moodDist)}</div>
     </div>
-    ${sleepQDist.some(v=>v)?`<div class="card"><div class="section-title">睡眠质量分布</div><div class="chart">${barChart(['差','中','良','好','优'].map((l,i)=>({l,v:sleepQDist[i]})))}</div></div>`:''}
+    ${sleepQDist.some(v=>v)?`<div class="card"><div class="section-title">睡眠质量分布</div><div class="chart">${barChart(['差','中','良','好','优'].map((l,i)=>({l,v:sleepQDist[i]})),'天')}</div></div>`:''}
     ${lifeInsights(inRange)}
     ${weightVals.length>=2?`<div class="card"><div class="section-title">体重变化</div><div class="chart">${lineChart(weightVals.map(v=>({l:v.d.slice(5),v:v.w})), '#5b7a83','kg')}</div>
       <div class="small muted" style="margin-top:6px">${weightVals[0].w} → ${weightVals.at(-1).w} kg （${(weightVals.at(-1).w-weightVals[0].w>=0?'+':'')+(weightVals.at(-1).w-weightVals[0].w).toFixed(1)}）</div></div>`:''}
@@ -1257,7 +1257,7 @@ async function renderStats(){
 function setPeriod(p){ STATE.stat.period=p; STATE.stat.off=0; renderStats(); }
 function shiftPeriod(n){ STATE.stat.off+=n; renderStats(); }
 function kpi(k,v,u,cls){ return `<div class="stat"><div class="k">${k}</div><div class="v ${cls||''}">${v}<span class="u">${u||''}</span></div></div>`; }
-function bucketLabel(R){ return R.type==='day'?'每日':R.type==='week'?'各周':'各月'; }
+function bucketLabel(R){ return R.type==='day'?'每日':R.type==='week'?'按周':'按月'; }
 function computeStreak(all){
   let streak=0; let cur=todayYMD();
   if(!all[cur]||!hasContent(all[cur])) cur=addDays(cur,-1);
@@ -1289,12 +1289,12 @@ function bucketize(inRange, R){
   if(R.type==='day'){
     let d=new Date(R.start);
     while(d<=R.end){ const ds=ymd(d); const day=inRange.filter(e=>e.date===ds);
-      buckets.push({label:'日'+'一二三四五六日'[d.getDay()], work:day.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(day), ex:sumEx(day), drink:dn(day), date:ds}); d=addDaysD(d,1); }
+      buckets.push({label:`${d.getMonth()+1}/${d.getDate()}`, work:day.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(day), ex:sumEx(day), drink:dn(day), date:ds}); d=addDaysD(d,1); }
   } else if(R.type==='week'){
     let d=new Date(R.start);
     while(d<=R.end){ const we=addDaysD(d,6); const wk=inRange.filter(e=>{const x=parseYMD(e.date);return x>=d&&x<=we;});
       const wn=isoWeek(d).week;
-      buckets.push({label:`W${wn}`, work:wk.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(wk), ex:sumEx(wk), drink:dn(wk)}); d=addDaysD(d,7); }
+      buckets.push({label:`${d.getMonth()+1}/${d.getDate()}`, work:wk.reduce((s,e)=>s+(+e.work?.hours||0),0), mood:avgMood(wk), ex:sumEx(wk), drink:dn(wk)}); d=addDaysD(d,7); }
   } else {
     let d=new Date(R.start);
     while(d<=R.end){ const me=new Date(d.getFullYear(),d.getMonth()+1,0); const mo=inRange.filter(e=>{const x=parseYMD(e.date);return x>=d&&x<=me;});
@@ -1306,24 +1306,28 @@ function sumEx(arr){ return arr.reduce((s,e)=>s+(e.exercise||[]).reduce((a,x)=>a
 function avgMood(arr){ return arr.length?avg(arr.map(e=>e.mood?.v).filter(v=>v!=null)):null; }
 
 /* 图表（纯 SVG/CSS） */
-function barChart(data){
+function barChart(data, unit){
   const max=Math.max(1,...data.map(d=>d.v||0));
-  return `<div class="bar-chart">${data.map(d=>{ const h=Math.round(((d.v||0)/max)*118);
-    return `<div class="bar"><div class="val">${d.v||0}</div><div class="col" style="height:${h}px"></div><div class="lbl">${esc(d.l)}</div></div>`; }).join('')}</div>`;
+  const u=unit||'';
+  return `<div class="bar-chart">${data.map(d=>{ const v=d.v||0; const h=Math.round((v/max)*100);
+    return `<div class="bar"><div class="val">${v?v+u:''}</div><div class="col" style="height:${Math.max(v?4:0,h)}%"></div><div class="lbl">${esc(d.l)}</div></div>`; }).join('')}</div>`;
 }
-function lineChart(data, color='#c2553b', unit=''){
+function lineChart(data, color='#c2553b', unit){
   const nonNull=data.map(d=>d.v).filter(v=>v!=null);
   if(nonNull.length<2) return `<div class="note-empty">数据不足，待积累更多记录后展示趋势</div>`;
   const min=Math.min(...nonNull), max=Math.max(...nonNull); const span=(max-min)||1;
-  const W=720,H=150,pad=26; const n=data.length;
+  const W=720,H=160,pad=30; const n=data.length;
   const X=i=>pad+i*((W-2*pad)/Math.max(1,n-1));
   const Y=v=>v==null?null:(H-pad-((v-min)/span)*(H-2*pad));
-  let path='',dots='',started=false;
+  let path='',dots='',area='',started=false;
   data.forEach((d,i)=>{ const y=Y(d.v); if(y==null){started=false;return;}
     path+=`${started?'L':'M'}${X(i).toFixed(1)} ${y.toFixed(1)} `; started=true;
-    dots+=`<circle cx="${X(i).toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="${color}"/>`; });
-  const grid=[0,0.5,1].map(t=>{ const y=pad+t*(H-2*pad); const val=(min+t*span); return `<line x1="${pad}" y1="${y}" x2="${W-pad}" y2="${y}"/><text x="${pad-5}" y="${y+3}" text-anchor="end" font-size="9" fill="#9a8d78">${val.toFixed(1)}</text>`; }).join('');
-  return `<svg class="line-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%"><g class="grid">${grid}</g><path d="${path}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>${dots}</svg>
+    dots+=`<circle cx="${X(i).toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="#fff" stroke="${color}" stroke-width="2"/>`; });
+  // area fill under line
+  const firstPt=data.findIndex(d=>d.v!=null), lastPt=data.findLastIndex?data.findLastIndex(d=>d.v!=null):(n-1-data.slice().reverse().findIndex(d=>d.v!=null));
+  if(firstPt>=0&&lastPt>firstPt){ area=`M${X(firstPt).toFixed(1)} ${(H-pad).toFixed(1)} `+path.trim()+` L${X(lastPt).toFixed(1)} ${(H-pad).toFixed(1)} Z`; }
+  const grid=[0,0.5,1].map(t=>{ const y=pad+t*(H-2*pad); const val=(min+t*span); return `<line x1="${pad}" y1="${y}" x2="${W-pad}" y2="${y}"/><text x="${pad-8}" y="${y+3}" text-anchor="end" font-size="10" fill="#a89b86">${val.toFixed(1)}</text>`; }).join('');
+  return `<svg class="line-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.18"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><g class="grid">${grid}</g><path d="${area}" fill="url(#lg)"/><path d="${path}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>${dots}</svg>
     <div class="legend"><i class="loc" style="background:${color}"></i>${unit||'心情'} 趋势 · ${data[0].l} ~ ${data.at(-1).l}</div>`;
 }
 function donut(data){
