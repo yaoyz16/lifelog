@@ -386,8 +386,7 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 .alm-term{font-size:13px;color:var(--sage);font-family:var(--serif);margin-top:6px;padding:4px 0;}
 .alm-term b{color:var(--clay);}
 
-/* 往年今日 */
-/* 纪念日倒数 */
+/* 往年今日 *//* 纪念日倒数 */
 .anniv-card{margin-top:14px;}
 .anniv-row{display:flex;align-items:baseline;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line);}
 .anniv-row:last-child{border-bottom:none;}
@@ -500,6 +499,11 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 .habit-name{font-size:14px;color:var(--ink);}
 .habit-meta{margin-left:auto;font-size:12px;color:var(--muted);font-family:var(--sans);}
 .habit-sum{font-size:12px;font-weight:400;color:var(--muted);font-family:var(--sans);}
+
+/* 周/月小结 */
+.summary-card{padding:14px;}
+.summary-text p{margin:6px 0;font-size:14px;color:var(--ink2);line-height:1.7;font-family:var(--serif);}
+.summary-text b{color:var(--clay);}
 
 @media(max-width:560px){
   .cal-grid{gap:4px;row-gap:6px;}
