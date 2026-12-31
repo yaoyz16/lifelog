@@ -3,8 +3,11 @@ const CACHE='lifelog-v31';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
-  // 强制立即检查更新（驱逐旧 SW）
+  e.waitUntil(
+    caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k))))
+      .then(() => caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})))
+      .then(() => self.skipWaiting())
+  );
   self.registration.update();
 });
 
