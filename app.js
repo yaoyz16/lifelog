@@ -187,8 +187,10 @@ function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}');
   if(s.sync){ /* 令牌不从这里加载明文，只加载非敏感字段 + 密文 */
     SET.sync.owner=s.sync.owner||''; SET.sync.repo=s.sync.repo||'';
     SET.sync.branch=s.sync.branch||'main'; SET.sync.path=s.sync.path||'data/lifelog.json';
-    SET.sync.token=''; /* 明文令牌只在解锁后从密文解出，放内存 */
     SET.sync._tokenEnc=s.sync._tokenEnc||s.sync.tokenEnc||'';
+    /* 兼容迁移：旧版明文 token → 解锁后自动加密存储 */
+    if(s.sync.token && !SET.sync._tokenEnc){ SET.sync._migrateToken=s.sync.token; }
+    SET.sync.token=''; /* 明文令牌只在解锁后从密文解出，放内存 */
   }
   if(s.theme)SET.theme=s.theme; if(s.pass)SET.pass=s.pass; if(s.anniv)SET.anniv=s.anniv; if(s.habits)SET.habits=s.habits; if(s.habitLog)SET.habitLog=s.habitLog; }catch(e){} }
 function saveSet(){
@@ -2019,8 +2021,16 @@ async function init(){
   const passHash=GLOBAL_PASS||SET.pass;
   if(passHash && !sessionStorage.getItem('lf_unlocked')){ showLock(passHash); return; }
   /* 已解锁（同标签页刷新）：用 sessionStorage 中的密码恢复令牌 */
-  if(sessionStorage.getItem('lf_unlocked') && sessionStorage.getItem('lf_pwd') && SET.sync._tokenEnc){
-    SET.sync.token=await decryptToken(SET.sync._tokenEnc, sessionStorage.getItem('lf_pwd'));
+  if(sessionStorage.getItem('lf_unlocked') && sessionStorage.getItem('lf_pwd')){
+    if(SET.sync._tokenEnc){
+      SET.sync.token=await decryptToken(SET.sync._tokenEnc, sessionStorage.getItem('lf_pwd'));
+    } else if(SET.sync._migrateToken){
+      /* 兼容迁移：将旧版明文令牌加密存储 */
+      SET.sync.token=SET.sync._migrateToken;
+      SET.sync._tokenEnc=await encryptToken(SET.sync._migrateToken, sessionStorage.getItem('lf_pwd'));
+      delete SET.sync._migrateToken;
+      saveSet();
+    }
   }
   startApp();
 }
@@ -2028,10 +2038,7 @@ async function startApp(){
   _unlocked=true;
   const d=new Date();
   $('#todayLabel').textContent=`${d.getFullYear()}年 · ${cnNum(d.getMonth()+1)}月`;
-  // 注销旧 Service Worker（已弃用 SW，改为纯网络模式）
-  if('serviceWorker' in navigator){
-    navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
-  }
+  // Service Worker 已在 index.html 中注册，负责缓存管理和更新
   // GitHub 是数据源头：先拉取，再渲染
   if(syncConfigured()){
     setSyncDot('syncing'); $('#syncBtn').title='从 GitHub 拉取数据中…';
@@ -2060,8 +2067,9 @@ async function showLock(passHash){
       const h=await sha256(v);
       if(h===passHash){
         sessionStorage.setItem('lf_unlocked','1'); sessionStorage.setItem('lf_pwd',v); _passAttempts=0;
-        /* 用密码解密令牌到内存 */
+        /* 用密码解密令牌到内存，或迁移旧版明文令牌 */
         if(SET.sync._tokenEnc){ SET.sync.token=await decryptToken(SET.sync._tokenEnc, v); }
+        else if(SET.sync._migrateToken){ SET.sync.token=SET.sync._migrateToken; SET.sync._tokenEnc=await encryptToken(SET.sync._migrateToken, v); delete SET.sync._migrateToken; saveSet(); }
         el.remove(); _unlocked=true; await startApp();
       }
       else { _passAttempts++; $('#lockErr').textContent=_passAttempts>=5?'错误次数过多，请30秒后再试':'密码不正确'; $('#lockInput').select();
