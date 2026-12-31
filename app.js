@@ -197,7 +197,7 @@ let lastSha=null;
    同步：GitHub 私有仓库
    =========================================================== */
 const GH='https://api.github.com';
-const GLOBAL_PASS='040259ce85a0a7479af154adb3ff0f8033fe772f94a6d9f041be4dbdbc286b19'; // SHA-256 of app access password
+const GLOBAL_PASS='3ae3c8413a97645169af1c3b1e779484bae24150f5d1af7d8da3b940691c42c3'; // SHA-256 of app access password
 function syncConfigured(){ const s=SET.sync; return s.owner && s.repo && s.token; }
 function ghHeaders(){ return { Authorization:'token '+SET.sync.token, Accept:'application/vnd.github+json' }; }
 
