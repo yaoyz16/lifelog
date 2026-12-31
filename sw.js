@@ -1,5 +1,5 @@
 // 生活志 Service Worker v6 — 强制更新 + 网络优先
-const CACHE='lifelog-v26';
+const CACHE='lifelog-v27';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
