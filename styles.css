@@ -393,14 +393,27 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 .note-empty{text-align:center;color:var(--muted);padding:40px 0;font-family:var(--serif);font-style:italic;}
 
 /* 喝酒卡片 */
-.drink-card{margin-top:14px;}
+.drink-card{margin-top:14px;transition:border-color .3s;}
+.drink-card.dc-red{border:2px solid #c2553b;background:linear-gradient(180deg,#fdf0ed,var(--paper));}
+.drink-card.dc-yellow{border:2px solid var(--gold);background:linear-gradient(180deg,#fdf6e8,var(--paper));}
+.drink-card.dc-light{border:2px solid var(--line2);}
 .drink-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
 .drink-today{font-family:var(--serif);font-size:13px;color:var(--ink2);white-space:nowrap;}
 .drink-today b{font-family:var(--display);font-size:20px;color:var(--clay);margin:0 2px;}
+.drink-warn-box{border-radius:8px;padding:6px 10px;margin:8px 0 0;font-size:12.5px;font-family:var(--serif);}
+.drink-warn-box.drink-ok{background:#e8f0e8;color:#4a6b4a;}
+.drink-warn-box.drink-warn{background:#fdf6e8;color:#9a7b1a;}
+.drink-warn-box.drink-bad{background:#fdeceb;color:#a8442f;}
+.drink-sov{text-align:center;background:#e8f0e8!important;}
+.drink-sov b{display:block;font-family:var(--display);font-size:24px;color:#4a6b4a;line-height:1.15;}
+.drink-sov span{font-size:11px;color:#6b8e6b;}
 .drink-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 12px;}
 .drink-stats>div{background:var(--bg2);border-radius:12px;padding:8px 4px;text-align:center;min-width:0;}
 .drink-stats b{display:block;font-family:var(--display);font-size:20px;color:var(--ink);line-height:1.15;}
 .drink-stats span{display:block;font-size:11px;color:var(--muted);font-family:var(--serif);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.drink-limit{margin:0 0 10px;}
+.dl-bar{height:6px;border-radius:3px;overflow:hidden;}
+.dl-text{display:block;font-size:10.5px;color:var(--muted);font-family:var(--serif);margin-top:4px;}
 .drink-acts{display:flex;gap:8px;flex-wrap:wrap;}
 .drink-acts button{flex:1;min-width:0;white-space:nowrap;font-size:12.5px;border:1px solid var(--line2);background:var(--paper);border-radius:10px;
   padding:9px 8px;font-family:var(--sans);font-size:13.5px;color:var(--ink2);cursor:pointer;}
