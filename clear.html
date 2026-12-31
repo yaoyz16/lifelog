@@ -4,32 +4,27 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>清理缓存 · 生活志</title>
-<style>body{font-family:system-serif;text-align:center;padding:40px 20px;background:#e9e2d2;color:#3a352e}h1{font-size:24px}p{font-size:16px;margin:12px 0}</style>
+<title>清理 · 生活志</title>
+<style>body{font-family:system-ui;text-align:center;padding:40px 20px;background:#e9e2d2;color:#3a352e}h1{font-size:20px}p{font-size:15px}</style>
 </head>
 <body>
-<h1>正在清理缓存…</h1>
-<p id="msg">请稍候</p>
+<h1>清理中…</h1>
+<p id="msg">即将跳转，请稍候</p>
 <script>
-(function(){
-  var msg=document.getElementById('msg');
-  function go(){
-    location.href='./?nocache='+Date.now();
-  }
-  if('serviceWorker' in navigator){
+// 不管清理成不成功，1.5秒后强制跳转
+setTimeout(function(){ location.href='https://yaoyz16.github.io/lifelog/?nocache='+Date.now(); }, 1500);
+try {
+  if ('serviceWorker' in navigator) {
     navigator.serviceWorker.getRegistrations().then(function(rs){
-      var ps=rs.map(function(r){return r.unregister();});
-      if('caches' in window){
-        ps.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}));
-      }
-      Promise.all(ps).then(function(){
-        msg.textContent='清理完成，正在跳转…';
-        setTimeout(function(){ location.href='./?nocache='+Date.now(); }, 1000);
-      }).catch(function(){setTimeout(function(){ location.href='./?nocache='+Date.now(); },1000);});
-    }).catch(function(){setTimeout(function(){ location.href='./?nocache='+Date.now(); },1000);});
-  } else { go(); }
+      rs.forEach(function(r){ r.unregister(); });
+    });
   }
-})();
+} catch(e) {}
+try {
+  if ('caches' in window) {
+    caches.keys().then(function(ks){ ks.forEach(function(k){ caches.delete(k); }); });
+  }
+} catch(e) {}
 </script>
 </body>
 </html>
