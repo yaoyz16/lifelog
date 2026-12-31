@@ -1313,12 +1313,22 @@ function moodDesc(v){
   return s;
 }
 
-/* 图表（纯 SVG/CSS） */
+/* 图表（纯 SVG，统一风格） */
 function barChart(data, unit){
-  const max=Math.max(1,...data.map(d=>d.v||0));
-  const u=unit||'';
-  return `<div class="bar-chart">${data.map(d=>{ const v=d.v||0; const h=Math.round((v/max)*100);
-    return `<div class="bar"><div class="val">${v?v+u:''}</div><div class="col" style="height:${Math.max(v?4:0,h)}%"></div><div class="lbl">${esc(d.l)}</div></div>`; }).join('')}</div>`;
+  const vals=data.map(d=>d.v||0);
+  const max=Math.max(1,...vals);
+  const n=data.length, W=720, H=140, padL=26, padR=14, padT=20, padB=24;
+  const innerW=W-padL-padR, innerH=H-padT-padB, slot=innerW/n, bw=Math.min(34,slot*0.5);
+  const grid=[0,.5,1].map(t=>{ const y=padT+(1-t)*innerH; return `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#e0d6c0" stroke-dasharray="2 3"/><text x="${padL-6}" y="${y+3}" text-anchor="end" font-size="9" fill="#b3a489">${r1(max*t)}</text>`; }).join('');
+  let bars='';
+  data.forEach((d,i)=>{ const v=d.v||0;
+    const x=padL+i*slot+(slot-bw)/2;
+    if(v>0){ const h=Math.max(3,(v/max)*innerH), y=padT+innerH-h;
+      bars+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="url(#bg)"/><text x="${(x+bw/2).toFixed(1)}" y="${(y-5).toFixed(1)}" text-anchor="middle" font-size="10" fill="#5a4f44" font-family="Georgia,serif">${v}</text>`;
+    } else { bars+=`<circle cx="${(x+bw/2).toFixed(1)}" cy="${(padT+innerH).toFixed(1)}" r="1.5" fill="#d0c4ae"/>`; }
+    bars+=`<text x="${(x+bw/2).toFixed(1)}" y="${(H-7).toFixed(1)}" text-anchor="middle" font-size="9.5" fill="#9a8d78" font-family="serif">${esc(d.l)}</text>`;
+  });
+  return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#c8614a"/><stop offset="100%" stop-color="#a8442f"/></linearGradient></defs>${grid}${bars}</svg>`;
 }
 function lineChart(data, color='#c2553b', unit){
   const nonNull=data.map(d=>d.v).filter(v=>v!=null);
@@ -1330,14 +1340,14 @@ function lineChart(data, color='#c2553b', unit){
   let path='',dots='',area='',started=false;
   data.forEach((d,i)=>{ const y=Y(d.v); if(y==null){started=false;return;}
     path+=`${started?'L':'M'}${X(i).toFixed(1)} ${y.toFixed(1)} `; started=true;
-    dots+=`<circle cx="${X(i).toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="#fff" stroke="${color}" stroke-width="2"/>`; });
-  // area fill under line
-  const firstPt=data.findIndex(d=>d.v!=null), lastPt=data.findLastIndex?data.findLastIndex(d=>d.v!=null):(n-1-data.slice().reverse().findIndex(d=>d.v!=null));
+    dots+=`<circle cx="${X(i).toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="#fbf7ee" stroke="${color}" stroke-width="2"/>`; });
+  const firstPt=data.findIndex(d=>d.v!=null);
+  const lastPt=n-1-[...data].reverse().findIndex(d=>d.v!=null);
   if(firstPt>=0&&lastPt>firstPt){ area=`M${X(firstPt).toFixed(1)} ${(H-pad).toFixed(1)} `+path.trim()+` L${X(lastPt).toFixed(1)} ${(H-pad).toFixed(1)} Z`; }
   const isMood=unit==='心情';
   const fmtVal=v=> isMood ? (MOOD[Math.round(v)-1]?.[0]||'')+(MOOD[Math.round(v)-1]?.[2]||'') : v.toFixed(1);
-  const grid=[0,0.5,1].map(t=>{ const y=pad+t*(H-2*pad); const val=(min+t*span); return `<line x1="${pad}" y1="${y}" x2="${W-pad}" y2="${y}"/><text x="${pad-8}" y="${y+3}" text-anchor="end" font-size="${isMood?10:10}" fill="#a89b86">${fmtVal(val)}</text>`; }).join('');
-  return `<svg class="line-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.18"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><g class="grid">${grid}</g><path d="${area}" fill="url(#lg)"/><path d="${path}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>${dots}</svg>
+  const grid=[0,0.5,1].map(t=>{ const y=pad+t*(H-2*pad); const val=(min+t*span); return `<line x1="${pad}" y1="${y}" x2="${W-pad}" y2="${y}" stroke="#e0d6c0" stroke-dasharray="2 3"/><text x="${pad-8}" y="${y+3}" text-anchor="end" font-size="9.5" fill="#b3a489">${fmtVal(val)}</text>`; }).join('');
+  return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.15"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><g class="grid">${grid}</g><path d="${area}" fill="url(#lg)"/><path d="${path}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>${dots}</svg>
     <div class="legend"><i class="loc" style="background:${color}"></i>${unit||'心情'} 趋势 · ${data[0].l} ~ ${data.at(-1).l}</div>`;
 }
 function donut(data){
@@ -1347,8 +1357,8 @@ function donut(data){
   const colors=['#c2553b','#6b8e6b','#e0a93b','#3f5e8c','#9b6b9e','#d2875a','#5b7a83','#a8442f','#c2a07a','#8a7b66'];
   let segs=''; entries.forEach(([k,v],i)=>{ const c=colors[i%colors.length]; const a0=entries.slice(0,i).reduce((s,[,x])=>s+x,0)/total*360; const a1=(a0+v/total*360);
     segs+=arcPath(60,60,48,a0,a1,c); });
-  return `<div class="donut-wrap"><svg class="donut" viewBox="0 0 120 120">${segs}<circle cx="60" cy="60" r="28" fill="var(--paper)"/><text x="60" y="58" text-anchor="middle" font-size="15" font-family="Fraunces,serif" fill="#2b2622">${total}</text><text x="60" y="72" text-anchor="middle" font-size="8" fill="#9a8d78">分钟</text></svg>
-    <div class="donut-legend">${entries.map(([k,v],i)=>`<div><i class="loc" style="background:${colors[i%colors.length]}"></i>${esc(k)} <b>${v}</b>分 (${Math.round(v/total*100)}%)</div>`).join('')}</div></div>`;
+  return `<div class="donut-wrap"><svg class="donut" viewBox="0 0 120 120">${segs}<circle cx="60" cy="60" r="28" fill="#fbf7ee"/><text x="60" y="57" text-anchor="middle" font-size="16" font-family="Georgia,serif" fill="#2b2622">${total}</text><text x="60" y="71" text-anchor="middle" font-size="8" fill="#9a8d78">分钟</text></svg>
+    <div class="donut-legend">${entries.map(([k,v],i)=>`<div><i class="loc" style="background:${colors[i%colors.length]}"></i>${esc(k)} <b>${v}</b>分 <span class="muted">(${Math.round(v/total*100)}%)</span></div>`).join('')}</div></div>`;
 }
 function arcPath(cx,cy,r,a0,a1,fill){
   if(a1-a0>=359.999) return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"/>`;
@@ -1358,7 +1368,8 @@ function arcPath(cx,cy,r,a0,a1,fill){
 }
 function moodBars(dist){
   const max=Math.max(1,...dist);
-  return `<div class="bar-chart" style="height:120px">${dist.map((v,i)=>`<div class="bar"><div class="val">${v}</div><div class="col" style="height:${Math.round(v/max*96)}px;background:linear-gradient(180deg,${MOOD_COLOR[i+1]},${MOOD_COLOR[i+1]}99)"></div><div class="lbl">${MOOD[i][0]}</div></div>`).join('')}</div>`;
+  const colors=['#9a8d78','#c2a07a','#d2c5a8','#e0a93b','#c2553b'];
+  return `<div class="mood-bars">${dist.map((v,i)=>`<div class="mb"><span class="mb-v">${v||''}</span><div class="mb-c" style="height:${Math.round((v/max)*72)}px;background:linear-gradient(180deg,${colors[i]},${colors[i]}77)"></div><span class="mb-l">${MOOD[i][0]} ${MOOD[i][2]}</span></div>`).join('')}</div>`;
 }
 
 /* ===========================================================
