@@ -182,7 +182,7 @@ function dbAllMap(){ return dbAll().then(a=>{ const m={}; a.forEach(e=>m[e.date]
 
 /* ---------- 设置 ---------- */
 const LS_KEY='lifelog.settings';
-let SET={ sync:{owner:'',repo:'',branch:'main',path:'data/lifelog.json',token:''}, theme:'light', pass:'', anniv:[], habits:[], habitLog:{} };
+let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:''}, theme:'light', pass:'', anniv:[], habits:[], habitLog:{} };
 function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); if(s.sync) for(const k in s.sync) if(s.sync[k]) SET.sync[k]=s.sync[k]; if(s.theme)SET.theme=s.theme; if(s.pass)SET.pass=s.pass; if(s.anniv)SET.anniv=s.anniv; if(s.habits)SET.habits=s.habits; if(s.habitLog)SET.habitLog=s.habitLog; }catch(e){} }
 function saveSet(){ localStorage.setItem(LS_KEY, JSON.stringify({sync:SET.sync, theme:SET.theme, pass:SET.pass, anniv:SET.anniv||[], habits:SET.habits||[], habitLog:SET.habitLog||{}})); }
 /* 简易 SHA-256（密码哈希，不存明文） */
