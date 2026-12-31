@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>清理缓存 · 生活志</title>
 <style>body{font-family:system-serif;text-align:center;padding:40px 20px;background:#e9e2d2;color:#3a352e}h1{font-size:24px}p{font-size:16px;margin:12px 0}</style>
 </head>
@@ -13,7 +14,7 @@
 (function(){
   var msg=document.getElementById('msg');
   function go(){
-    location.href='./';
+    location.href='./?nocache='+Date.now();
   }
   if('serviceWorker' in navigator){
     navigator.serviceWorker.getRegistrations().then(function(rs){
@@ -23,13 +24,10 @@
       }
       Promise.all(ps).then(function(){
         msg.textContent='清理完成，正在跳转…';
-        setTimeout(go,500);
-      }).catch(function(){setTimeout(go,500);});
-    }).catch(function(){setTimeout(go,500);});
-  } else {
-    if('caches' in window){
-      caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(go);
-    } else { go(); }
+        setTimeout(function(){ location.href='./?nocache='+Date.now(); }, 1000);
+      }).catch(function(){setTimeout(function(){ location.href='./?nocache='+Date.now(); },1000);});
+    }).catch(function(){setTimeout(function(){ location.href='./?nocache='+Date.now(); },1000);});
+  } else { go(); }
   }
 })();
 </script>
