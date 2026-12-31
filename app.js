@@ -196,14 +196,23 @@ async function doSync(opts={}){
     const {data,sha}=await remoteGet();
     lastSha=sha;
     const {merged,pulled,needPush}=await mergeAll(local, (data&&data.entries)||{});
-    if((opts.forcePush || needPush || pendingPush) && Object.keys(merged).length){
+    // 同步设置（纪念日/习惯/打卡记录）——合并远端到本地
+    if(data){
+      let sc=false;
+      const rn=new Set((SET.anniv||[]).map(a=>a.name+a.date));
+      (data.anniv||[]).forEach(a=>{ if(!rn.has(a.name+a.date)){(SET.anniv=SET.anniv||[]).push(a);sc=true;} });
+      (data.habits||[]).forEach(h=>{ if(!(SET.habits||[]).includes(h)){(SET.habits=SET.habits||[]).push(h);sc=true;} });
+      Object.keys(data.habitLog||{}).forEach(k=>{ if(!SET.habitLog[k]){(SET.habitLog=SET.habitLog||{})[k]=data.habitLog[k];sc=true;} });
+      if(sc) saveSet();
+    }
+    if((opts.forcePush || needPush || pendingPush || sc) && (Object.keys(merged).length || sc)){
       pendingPush=false;
-      const payload={version:1,app:'lifelog',exportedAt:new Date().toISOString(),entries:merged};
+      const payload={version:1,app:'lifelog',exportedAt:new Date().toISOString(),entries:merged,anniv:SET.anniv||[],habits:SET.habits||[],habitLog:SET.habitLog||{}};
       let ok=await remotePut(JSON.stringify(payload), lastSha);
       if(ok===false){
         const r2=await remoteGet(); lastSha=r2.sha;
         const {merged:m2}=await mergeAll(await dbAllMap(), (r2.data&&r2.data.entries)||{});
-        await remotePut(JSON.stringify({version:1,app:'lifelog',exportedAt:new Date().toISOString(),entries:m2}), lastSha);
+        await remotePut(JSON.stringify({version:1,app:'lifelog',exportedAt:new Date().toISOString(),entries:m2,anniv:SET.anniv||[],habits:SET.habits||[],habitLog:SET.habitLog||{}}), lastSha);
       }
     }
     setSyncDot('ok'); $('#syncBtn').title='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
@@ -1454,7 +1463,7 @@ function habitCard(date){
 function toggleHabit(i,date){
   const key=date+'_'+i; if(!SET.habitLog) SET.habitLog={};
   if(SET.habitLog[key]) delete SET.habitLog[key]; else SET.habitLog[key]=1;
-  saveSet(); renderToday();
+  saveSet(); renderToday(); doSync({forcePush:true,toast:false});
 }
 function habitStreak(i,date,log){
   let n=0; let cur=parseYMD(date);
@@ -1707,11 +1716,11 @@ function addAnniv(){
   const name=$('#annivName').value.trim(), yr=$('#annivYr').value.trim(), mo=$('#annivMo').value, dy=$('#annivDy').value;
   if(!name||!yr||!mo||!dy){ toast('请填写名称和日期','err'); return; }
   if(!SET.anniv) SET.anniv=[];
-  SET.anniv.push({name, date:`${yr}-${String(mo).padStart(2,'0')}-${String(dy).padStart(2,'0')}`, cal: ANNIV_CAL}); saveSet(); toast('已添加纪念日','ok'); renderSettings();
+  SET.anniv.push({name, date:`${yr}-${String(mo).padStart(2,'0')}-${String(dy).padStart(2,'0')}`, cal: ANNIV_CAL}); saveSet(); toast('已添加纪念日','ok'); renderSettings(); doSync({forcePush:true,toast:false});
 }
-function delAnniv(i){ SET.anniv.splice(i,1); saveSet(); renderSettings(); }
-function addHabit(){ const v=$('#habitName').value.trim(); if(!v){ toast('请输入习惯名称','err'); return; } if(!SET.habits) SET.habits=[]; SET.habits.push(v); saveSet(); toast('已添加习惯','ok'); renderSettings(); }
-function delHabit(i){ SET.habits.splice(i,1); saveSet(); renderSettings(); }
+function delAnniv(i){ SET.anniv.splice(i,1); saveSet(); renderSettings(); doSync({forcePush:true,toast:false}); }
+function addHabit(){ const v=$('#habitName').value.trim(); if(!v){ toast('请输入习惯名称','err'); return; } if(!SET.habits) SET.habits=[]; SET.habits.push(v); saveSet(); toast('已添加习惯','ok'); renderSettings(); doSync({forcePush:true,toast:false}); }
+function delHabit(i){ SET.habits.splice(i,1); saveSet(); renderSettings(); doSync({forcePush:true,toast:false}); }
 /* 访问密码管理 */
 async function setPass(){
  const v=$('#newPass').value.trim();
