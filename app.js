@@ -607,6 +607,11 @@ async function applyDrinkVoice(said, mode, date, tip){
 window.drinkVoice=drinkVoice; window.applyDrinkVoice=applyDrinkVoice;
 function setDrinkVal(v){ const el=document.getElementById('drinkL'); if(el){ el.value=v; el.focus(); drinkInputHint(); } }
 window.setDrinkVal=setDrinkVal;
+function setDrinkType(v, type){ const el=document.getElementById('drinkL'); if(el){ el.value=v; el.focus(); drinkInputHint(); }
+  const nEl=document.getElementById('drinkNote'); if(nEl){ nEl.value=type; }
+  window._drinkType=type;
+}
+window.setDrinkType=setDrinkType;
 function compBar(e){
   const filled=[e.mood&&(e.mood.v!=null||e.mood.note)||e.note||e.photos?.length, e.work&&(e.work.hours||e.work.summary||e.work.tasks.length), e.exercise.length, (e.sleep&&(e.sleep.h!=null||e.sleep.q))||e.weight||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))].filter(Boolean).length;
   return `<div class="comp-bar"><span class="comp-label">今日记录</span><span class="comp-dots">${[0,1,2,3].map(i=>`<span class="comp-dot ${i<filled?'on':''}"></span>`).join('')}</span><span class="comp-count">${filled}/4</span></div>`;
@@ -846,21 +851,31 @@ function editorHtml(e, track){
     const who=(e.drink&&e.drink.who)||'';
     return `
     <div class="field">
-      <span class="label">喝了几两</span>
-      <input type="text" id="drinkL" autocomplete="off" autocapitalize="off" spellcheck="false" value="${cur}" placeholder="填数字（两）：5、7.5　也可以写：半斤、一斤半、三两" oninput="drinkInputHint()">
+      <span class="label">喝了多少</span>
+      <input type="text" id="drinkL" autocomplete="off" autocapitalize="off" spellcheck="false" value="${cur}" placeholder="数字（两）：5、7.5　也可以写：半斤、一斤半、三两、2瓶啤酒、1杯红酒" oninput="drinkInputHint()">
       <div class="chips">
-        ${[[1,'1两'],[2,'2两'],[3,'3两'],[5,'半斤'],[8,'8两'],[10,'1斤'],[15,'1斤半'],[0,'没喝']].map(([v,l])=>`<button type="button" onclick="setDrinkVal(${v})">${l}</button>`).join('')}
+        ${[[1,'1两'],[2,'2两'],[5,'半斤'],[10,'1斤'],[15,'1斤半'],[0,'没喝']].map(([v,l])=>`<button type="button" onclick="setDrinkVal(${v})">${l}</button>`).join('')}
+      </div>
+      <div class="chips" style="margin-top:6px">
+        <span class="chip-label" style="font-size:12px;color:#999;margin-right:4px">啤酒</span>
+        ${[[0.5,'1瓶'],[1,'2瓶'],[1.5,'3瓶'],[0.35,'1听']].map(([v,l])=>`<button type="button" onclick="setDrinkType(${v},'啤酒')">🍺${l}</button>`).join('')}
+      </div>
+      <div class="chips" style="margin-top:6px">
+        <span class="chip-label" style="font-size:12px;color:#999;margin-right:4px">红酒</span>
+        ${[[0.4,'1杯'],[0.8,'2杯'],[2,'1瓶']].map(([v,l])=>`<button type="button" onclick="setDrinkType(${v},'红酒')">🍷${l}</button>`).join('')}
+        <span class="chip-label" style="font-size:12px;color:#999;margin:0 4px 0 8px">洋酒</span>
+        ${[[0.4,'1杯'],[0.8,'2杯']].map(([v,l])=>`<button type="button" onclick="setDrinkType(${v},'洋酒')">🥃${l}</button>`).join('')}
       </div>
       <div class="drink-tip" id="drinkHint"></div>
       <div class="mic-bar" style="margin-top:10px">
         <button type="button" class="vbtn" id="drinkVoiceBtnM" onclick="drinkVoice('modal')"><span class="mic-i">🎤</span> 语音记</button>
-        <span class="mic-hint">说「喝了半斤」「八两白酒」，自动填数字</span>
+        <span class="mic-hint">说「喝了半斤」「八两白酒」「两瓶啤酒」「一杯红酒」</span>
       </div>
       <div class="drink-tip" id="drinkTipM"></div>
     </div>
     <div class="field">
       <span class="label">备注</span>
-      <input type="text" id="drinkNote" value="${esc(note)}" placeholder="如 白酒、三两一杯、跟同事聚餐">
+      <input type="text" id="drinkNote" value="${esc(note)}" placeholder="酒类自动填，可改：如 跟同事聚餐">
     </div>
     <div class="field">
       <span class="label">跟谁喝</span>
@@ -981,8 +996,10 @@ function drinkInputHint(){
   const raw=(el.value||'').trim();
   if(!raw){ h.textContent=''; return; }
   const v=drinkInputToLiang(raw);
-  if(isNaN(v)){ h.textContent='看不懂「'+raw+'」：填数字（两），或写 半斤 / 一斤半 / 三两'; return; }
-  h.textContent='= '+v+' 两'+(v>=10?'（'+(Math.round(v/10*10)/10)+' 斤）':'')+(v===0?'（没喝）':'');
+  if(isNaN(v)){ h.textContent='看不懂「'+raw+'」：填数字（两），或写 半斤 / 一斤半 / 三两 / 2瓶啤酒'; return; }
+  const dk=parseDrink(raw) || parseDrink('喝了'+raw);
+  const typeStr=(dk && dk.type && dk.type!=='白酒') ? ' · '+dk.type : '';
+  h.textContent='= '+v+' 两'+(v>=10?'（'+(Math.round(v/10*10)/10)+' 斤）':'')+(v===0?'（没喝）':'')+typeStr;
 }
 window.drinkInputToLiang=drinkInputToLiang; window.drinkInputHint=drinkInputHint;
 /* 从一段话里解析喝酒量（两）：返回 {liang, hit} 或 null */
