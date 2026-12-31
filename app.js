@@ -70,6 +70,15 @@ function solar2lunar(y,m,d){
   return{year:ly,month:lm,day:off+1,isLeap};
 }
 function lunarStr(l){ if(!l) return '—'; return (l.isLeap?'闰':'')+LU_MONTHS[l.month-1]+LU_DAYS[l.day-1]; }
+function lunar2solar(ly,lm,ld,isLeap){
+  let off=0;
+  for(let y=2000;y<ly;y++) off+=lYearDays(y);
+  for(let i=1;i<lm;i++){ off+=lMonthDays(ly,i); if(leapMonth(ly)===i) off+=leapDays(ly); }
+  if(isLeap) off+=lMonthDays(ly,lm)+leapDays(ly);
+  off+=ld-1;
+  const tgt=new Date(LUNAR_BASE); tgt.setDate(tgt.getDate()+off);
+  return {y:tgt.getFullYear(), m:tgt.getMonth()+1, d:tgt.getDate()};
+}
 
 function jdn(y,m,d){const a=Math.floor((14-m)/12);const yy=y+4800-a;const mm=m+12*a-3;return d+Math.floor((153*mm+2)/5)+365*yy+Math.floor(yy/4)-Math.floor(yy/100)+Math.floor(yy/400)-32045;}
 function ganzhiDay(y,m,d){const idx=(jdn(y,m,d)+49)%60;return STEMS[idx%10]+BRANCHES[idx%12];}
@@ -502,12 +511,27 @@ function annivItems(){
   if(!SET.anniv||!SET.anniv.length) return '';
   const now=new Date();
   return SET.anniv.map(a=>{
-    const d=parseYMD(a.date+'T00:00:00'); if(!d) return '';
-    let next=new Date(now.getFullYear(), d.getMonth(), d.getDate());
-    if(next<now) next=new Date(now.getFullYear()+1, d.getMonth(), d.getDate());
-    const days=Math.ceil((next-now)/86400000);
-    const yr = next.getFullYear()-d.getFullYear();
-    return `<div class="ff-item"><span class="ff-n">${days===0?'今天':days+'天'}</span><span class="ff-l">${a.name}${yr>0?` · ${yr}周年`:''}</span></div>`;
+    const orig=parseYMD(a.date+'T00:00:00'); if(!orig) return '';
+    let nextDate;
+    if(a.cal==='lunar'){
+      // 农历：把今年和明年的农历月日转成公历，找下一个
+      const lm=orig.getMonth()+1, ld=orig.getDate();
+      for(let yr of [now.getFullYear(), now.getFullYear()+1]){
+        const s=lunar2solar(yr, lm, ld, false);
+        const dt=new Date(s.y, s.m-1, s.d);
+        if(dt>=now){ nextDate=dt; break; }
+      }
+    } else {
+      // 阳历
+      let next=new Date(now.getFullYear(), orig.getMonth(), orig.getDate());
+      if(next<now) next=new Date(now.getFullYear()+1, orig.getMonth(), orig.getDate());
+      nextDate=next;
+    }
+    if(!nextDate) return '';
+    const days=Math.ceil((nextDate-now)/86400000);
+    const yr=nextDate.getFullYear()-orig.getFullYear();
+    const tag=a.cal==='lunar'?'农历':'';
+    return `<div class="ff-item"><span class="ff-n">${days===0?'今天':days+'天'}</span><span class="ff-l">${a.name}${tag?' · '+tag:''}${yr>0?` · ${yr}周年`:''}</span></div>`;
   }).join('');
 }
 
@@ -1439,6 +1463,7 @@ function moodBars(dist){
    设置
    =========================================================== */
 function renderSettings(){
+  ANNIV_CAL='solar';
   const root=$('#view-settings'); const s=SET.sync; const ok=syncConfigured();
   root.innerHTML=`
     <div class="card sync-form">
@@ -1471,11 +1496,22 @@ function renderSettings(){
     </div>
     <div class="card">
       <div class="section-title">纪念日倒数</div>
-      <p class="small muted" style="margin:-6px 0 12px">添加生日、结婚纪念日等，今日页会显示倒数天数。</p>
-      ${(SET.anniv||[]).map((a,i)=>`<div class="setting-row"><div><div class="k">${esc(a.name)}</div><div class="d">${a.date}</div></div><button class="btn danger" onclick="delAnniv(${i})">删除</button></div>`).join('')}
+      <p class="small muted" style="margin:-6px 0 12px">添加生日、结婚纪念日等，今日页会显示倒数天数。农历生日按农历月日算，每年自动换算。</p>
+      ${(SET.anniv||[]).map((a,i)=>{ 
+        let disp=a.date;
+        if(a.cal==='lunar'){ const t=parseYMD(a.date+'T00:00:00'); const l=solar2lunar(t.getFullYear(),t.getMonth()+1,t.getDate()); disp=l?lunarStr(l):a.date; }
+        return `<div class="setting-row"><div><div class="k">${esc(a.name)} <span class="chip ${a.cal==='lunar'?'on':''}" style="margin-left:4px;font-size:10px">${a.cal==='lunar'?'农历':'阳历'}</span></div><div class="d">${disp}</div></div><button class="btn danger" onclick="delAnniv(${i})">删除</button></div>`;
+      }).join('')}
       <div class="row" style="margin-top:8px">
         <div class="field"><span class="label">名称</span><input type="text" id="annivName" placeholder="如 生日"></div>
         <div class="field"><span class="label">日期</span><input type="date" id="annivDate"></div>
+      </div>
+      <div class="field"><span class="label">历法</span>
+        <div class="seg-bar" style="margin-bottom:8px">
+          <div class="seg on" id="segSolar" onclick="setAnnivCal('solar')">阳历</div>
+          <div class="seg" id="segLunar" onclick="setAnnivCal('lunar')">农历</div>
+        </div>
+        <div class="small muted" id="annivHint">阳历：直接输入公历日期。农历：输入公历日期表示对应的农历月日（如选3月15日 = 农历三月十五）。</div>
       </div>
       <button class="btn primary" onclick="addAnniv()">添加</button>
     </div>
@@ -1527,11 +1563,13 @@ async function clearLocal(){
   if(!confirm('确定清空本地所有记录？不影响已同步到 GitHub 的数据。')) return;
   const all=await dbAll(); for(const e of all) await dbDel(e.date); toast('本地已清空','ok'); refreshCurrent();
 }
+let ANNIV_CAL='solar';
+function setAnnivCal(v){ ANNIV_CAL=v; document.getElementById('segSolar').classList.toggle('on', v==='solar'); document.getElementById('segLunar').classList.toggle('on', v==='lunar'); const h=document.getElementById('annivHint'); if(h) h.textContent = v==='lunar' ? '农历：选的公历日期代表农历月日。例：选3月15日 = 农历三月十五；生日每年按农历日期换算对应公历。' : '阳历：直接输入公历日期，每年固定这一天。'; }
 function addAnniv(){
   const name=$('#annivName').value.trim(), date=$('#annivDate').value;
   if(!name||!date){ toast('请填写名称和日期','err'); return; }
   if(!SET.anniv) SET.anniv=[];
-  SET.anniv.push({name,date}); saveSet(); toast('已添加纪念日','ok'); renderSettings();
+  SET.anniv.push({name, date, cal: ANNIV_CAL}); saveSet(); toast('已添加纪念日','ok'); renderSettings();
 }
 function delAnniv(i){ SET.anniv.splice(i,1); saveSet(); renderSettings(); }
 /* 访问密码管理 */
