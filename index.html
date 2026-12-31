@@ -6,11 +6,14 @@
 <title>生活志 · LifeLog</title>
 <meta name="description" content="记录每一天的生活——工作、运动、饮食、睡眠、心情，跨设备同步，按周月季年统计。">
 <meta name="theme-color" content="#e9e2d2">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <!-- 版本戳直接写死在标签里，不靠 JS 注入，确保不被缓存 -->
-<link rel="stylesheet" href="styles.css?v=20270102C">
+<link rel="stylesheet" href="styles.css?v=20270102D">
 <!-- 强制清理旧 Service Worker，确保手机端拿到最新版本 -->
 <script>(function(){if('serviceWorker'in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});});}})();</script>
 </head>
@@ -65,8 +68,8 @@
 
 <div class="toast-wrap" id="toasts" aria-live="polite"></div>
 
-<footer class="foot">生活志 · 你的私人编年体 · 数据存于本地与你的私有仓库</footer>
+<footer class="foot">生活志 · 你的私人编年体 · 数据存于本地与你的私有仓库 · <b style="color:#c0392b">v20270102D</b></footer>
 
-<script src="app.js?v=20270102C"></script>
+<script src="app.js?v=20270102D"></script>
 </body>
 </html>
