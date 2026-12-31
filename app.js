@@ -197,8 +197,8 @@ async function doSync(opts={}){
     lastSha=sha;
     const {merged,pulled,needPush}=await mergeAll(local, (data&&data.entries)||{});
     // 同步设置（纪念日/习惯/打卡记录）——合并远端到本地
+    let sc=false;
     if(data){
-      let sc=false;
       const rn=new Set((SET.anniv||[]).map(a=>a.name+a.date));
       (data.anniv||[]).forEach(a=>{ if(!rn.has(a.name+a.date)){(SET.anniv=SET.anniv||[]).push(a);sc=true;} });
       (data.habits||[]).forEach(h=>{ if(!(SET.habits||[]).includes(h)){(SET.habits=SET.habits||[]).push(h);sc=true;} });
