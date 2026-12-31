@@ -511,7 +511,7 @@ function annivItems(){
   if(!SET.anniv||!SET.anniv.length) return '';
   const now=new Date();
   return SET.anniv.map(a=>{
-    const orig=parseYMD(a.date+'T00:00:00'); if(!orig) return '';
+    const orig=parseYMD(a.date); if(!orig||isNaN(orig)) return '';
     let nextDate;
     if(a.cal==='lunar'){
       // 农历：把今年和明年的农历月日转成公历，找下一个
@@ -1497,9 +1497,9 @@ function renderSettings(){
     <div class="card">
       <div class="section-title">纪念日倒数</div>
       <p class="small muted" style="margin:-6px 0 12px">添加生日、结婚纪念日等，今日页会显示倒数天数。农历生日按农历月日算，每年自动换算。</p>
-      ${(SET.anniv||[]).map((a,i)=>{ 
+      ${(SET.anniv||[]).map((a,i)=>{
         let disp=a.date;
-        if(a.cal==='lunar'){ const t=parseYMD(a.date+'T00:00:00'); const l=solar2lunar(t.getFullYear(),t.getMonth()+1,t.getDate()); disp=l?lunarStr(l):a.date; }
+        if(a.cal==='lunar'){ const [yy,mm,dd]=a.date.split('-').map(Number); disp=LU_MONTHS[mm-1]+LU_DAYS[dd-1]; }
         return `<div class="setting-row"><div><div class="k">${esc(a.name)} <span class="chip ${a.cal==='lunar'?'on':''}" style="margin-left:4px;font-size:10px">${a.cal==='lunar'?'农历':'阳历'}</span></div><div class="d">${disp}</div></div><button class="btn danger" onclick="delAnniv(${i})">删除</button></div>`;
       }).join('')}
       <div class="row" style="margin-top:8px">
