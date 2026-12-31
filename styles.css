@@ -454,6 +454,10 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 .drink-chip:active{background:var(--bg2);border-color:var(--clay);color:var(--clay);}
 .drink-zero{background:#f5f0e8;color:#999;}
 .drink-tip{font-size:14px;color:var(--clay);margin-top:6px;min-height:18px;}
+.drink-breakdown{margin-top:8px;padding:8px 10px;background:var(--bg2);border-radius:8px;}
+.drink-breakdown .db-row{display:flex;gap:6px;font-size:12px;line-height:1.6;color:var(--ink2);}
+.drink-breakdown .db-l{flex:0 0 36px;color:var(--muted);}
+.drink-breakdown .db-v{flex:1;word-break:break-all;}
 .dl-date{flex:0 0 auto;min-width:84px;color:var(--ink2);white-space:nowrap;}
 .dl-bar{flex:1;height:8px;border-radius:4px;background:var(--bg2);overflow:hidden;min-width:30px;}
 .dl-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--gold),var(--clay));}
