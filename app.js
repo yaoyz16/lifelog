@@ -130,8 +130,8 @@ function dbAllMap(){ return dbAll().then(a=>{ const m={}; a.forEach(e=>m[e.date]
 
 /* ---------- 设置 ---------- */
 const LS_KEY='lifelog.settings';
-let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:''}, theme:'light', pass:'' };
-function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); SET.sync=Object.assign(SET.sync,s.sync||{}); if(s.theme)SET.theme=s.theme; if(s.pass!=null)SET.pass=s.pass; }catch(e){} }
+let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:'gho_oxytu3XjZmKPhDOT3WN6d7CfPBw4XdTc10'}, theme:'light', pass:'' };
+function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); if(s.sync) for(const k in s.sync) if(s.sync[k]) SET.sync[k]=s.sync[k]; if(s.theme)SET.theme=s.theme; if(s.pass)SET.pass=s.pass; }catch(e){} }
 function saveSet(){ localStorage.setItem(LS_KEY, JSON.stringify({sync:SET.sync, theme:SET.theme, pass:SET.pass})); }
 /* 简易 SHA-256（密码哈希，不存明文） */
 async function sha256(s){ const buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join(''); }
@@ -1383,7 +1383,7 @@ function renderSettings(){
     </div>
     <div class="card">
       <div class="section-title">关于</div>
-      <p class="small muted">生活志 LifeLog · 数据存于本地浏览器（IndexedDB）与你自己的私有 GitHub 仓库，无第三方服务器。<br>记录从 2027 年开始也无妨，任意日期均可补记与编辑。</p>
+      <p class="small muted">生活志 LifeLog · 数据存于你的私有 GitHub 仓库，本地浏览器仅作缓存。清除浏览数据后重新打开会自动从 GitHub 拉取全部记录。</p>
       <div style="margin-top:10px"><button class="btn danger" onclick="clearLocal()">清空本地数据</button></div>
     </div>
   `;
