@@ -1502,9 +1502,13 @@ function renderSettings(){
         if(a.cal==='lunar'){ const [yy,mm,dd]=a.date.split('-').map(Number); disp=LU_MONTHS[mm-1]+LU_DAYS[dd-1]; }
         return `<div class="setting-row"><div><div class="k">${esc(a.name)} <span class="chip ${a.cal==='lunar'?'on':''}" style="margin-left:4px;font-size:10px">${a.cal==='lunar'?'农历':'阳历'}</span></div><div class="d">${disp}</div></div><button class="btn danger" onclick="delAnniv(${i})">删除</button></div>`;
       }).join('')}
-      <div class="row" style="margin-top:8px">
-        <div class="field"><span class="label">名称</span><input type="text" id="annivName" placeholder="如 生日"></div>
-        <div class="field"><span class="label">日期</span><input type="date" id="annivDate"></div>
+      <div class="row" style="margin-top:8px;gap:8px">
+        <div class="field" style="flex:1"><span class="label">名称</span><input type="text" id="annivName" placeholder="如 生日"></div>
+      </div>
+      <div class="row" style="gap:8px;align-items:flex-end">
+        <div class="field" style="width:5em"><span class="label">年</span><input type="number" id="annivYr" placeholder="1988" min="1900" max="2100" inputmode="numeric" style="width:5em"></div>
+        <div class="field" style="flex:1"><span class="label">月</span><select id="annivMo"></select></div>
+        <div class="field" style="flex:1"><span class="label">日</span><select id="annivDy"></select></div>
       </div>
       <div class="field"><span class="label">历法</span>
         <div class="seg-bar" style="margin-bottom:8px">
@@ -1538,6 +1542,7 @@ function renderSettings(){
       <div style="margin-top:10px"><button class="btn danger" onclick="clearLocal()">清空本地数据</button></div>
     </div>
   `;
+  setAnnivCal('solar');
 }
 async function saveSync(){
   SET.sync.owner=$('#s_owner').value.trim(); SET.sync.repo=$('#s_repo').value.trim();
@@ -1564,12 +1569,16 @@ async function clearLocal(){
   const all=await dbAll(); for(const e of all) await dbDel(e.date); toast('本地已清空','ok'); refreshCurrent();
 }
 let ANNIV_CAL='solar';
-function setAnnivCal(v){ ANNIV_CAL=v; document.getElementById('segSolar').classList.toggle('on', v==='solar'); document.getElementById('segLunar').classList.toggle('on', v==='lunar'); const h=document.getElementById('annivHint'); if(h) h.textContent = v==='lunar' ? '农历：选的公历日期代表农历月日。例：选3月15日 = 农历三月十五；生日每年按农历日期换算对应公历。' : '阳历：直接输入公历日期，每年固定这一天。'; }
+function setAnnivCal(v){ ANNIV_CAL=v; document.getElementById('segSolar').classList.toggle('on', v==='solar'); document.getElementById('segLunar').classList.toggle('on', v==='lunar');
+  const mo=$('#annivMo'), dy=$('#annivDy'); if(!mo||!dy) return;
+  if(v==='lunar'){ mo.innerHTML=LU_MONTHS.map((n,i)=>`<option value="${i+1}">${n}</option>`).join(''); dy.innerHTML=LU_DAYS.map((n,i)=>`<option value="${i+1}">${n}</option>`).join(''); }
+  else{ mo.innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1}月</option>`).join(''); dy.innerHTML=Array.from({length:31},(_,i)=>`<option value="${i+1}">${i+1}日</option>`).join(''); }
+  const h=document.getElementById('annivHint'); if(h) h.textContent=v==='lunar'?'农历：选农历月日，年份用于算周年。倒计时按每年农历换算对应公历。':'阳历：直接选年月日，每年固定这一天倒数。'; }
 function addAnniv(){
-  const name=$('#annivName').value.trim(), date=$('#annivDate').value;
-  if(!name||!date){ toast('请填写名称和日期','err'); return; }
+  const name=$('#annivName').value.trim(), yr=$('#annivYr').value.trim(), mo=$('#annivMo').value, dy=$('#annivDy').value;
+  if(!name||!yr||!mo||!dy){ toast('请填写名称和日期','err'); return; }
   if(!SET.anniv) SET.anniv=[];
-  SET.anniv.push({name, date, cal: ANNIV_CAL}); saveSet(); toast('已添加纪念日','ok'); renderSettings();
+  SET.anniv.push({name, date:`${yr}-${String(mo).padStart(2,'0')}-${String(dy).padStart(2,'0')}`, cal: ANNIV_CAL}); saveSet(); toast('已添加纪念日','ok'); renderSettings();
 }
 function delAnniv(i){ SET.anniv.splice(i,1); saveSet(); renderSettings(); }
 /* 访问密码管理 */
