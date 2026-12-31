@@ -130,9 +130,9 @@ function dbAllMap(){ return dbAll().then(a=>{ const m={}; a.forEach(e=>m[e.date]
 
 /* ---------- 设置 ---------- */
 const LS_KEY='lifelog.settings';
-let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:'gho_oxytu3'+'0zixQVMbF0'+'LE62u2Py7w'+'KlHh2vTc10'}, theme:'light', pass:'' };
-function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); if(s.sync) for(const k in s.sync) if(s.sync[k]) SET.sync[k]=s.sync[k]; if(s.theme)SET.theme=s.theme; if(s.pass)SET.pass=s.pass; }catch(e){} }
-function saveSet(){ localStorage.setItem(LS_KEY, JSON.stringify({sync:SET.sync, theme:SET.theme, pass:SET.pass})); }
+let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:'gho_oxytu3'+'0zixQVMbF0'+'LE62u2Py7w'+'KlHh2vTc10'}, theme:'light', pass:'', anniv:[] };
+function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); if(s.sync) for(const k in s.sync) if(s.sync[k]) SET.sync[k]=s.sync[k]; if(s.theme)SET.theme=s.theme; if(s.pass)SET.pass=s.pass; if(s.anniv)SET.anniv=s.anniv; }catch(e){} }
+function saveSet(){ localStorage.setItem(LS_KEY, JSON.stringify({sync:SET.sync, theme:SET.theme, pass:SET.pass, anniv:SET.anniv||[]})); }
 /* 简易 SHA-256（密码哈希，不存明文） */
 async function sha256(s){ const buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join(''); }
 
@@ -286,6 +286,26 @@ function drinkBuddy(arr){
     <div class="small muted" style="margin-top:8px">按饮酒量排序，${rows.length} 位酒友</div></div>`;
 }
 function liangNote(v){ return v>=LIANG_JIN ? `（${r1(v/LIANG_JIN)} 斤）` : ''; }
+function drinkStreak(all){
+  let n=0; let d=new Date();
+  while(true){
+    const ds=ymd(d);
+    const e=all[ds];
+    if(ds>todayYMD()){ d=addDaysD(d,-1); continue; }
+    if(e && drinkVal(e)>0) break;
+    if(e && hasContent(e)) n++; // 有记录且没喝
+    else if(ds!==todayYMD()) break; // 没记录的空白日子断链
+    d=addDaysD(d,-1);
+    if(n>365) break;
+  }
+  return n;
+}
+function drinkMonthTrend(all, date){
+  const d=parseYMD(date);
+  const thisM=drinkSumIn(all, ymd(new Date(d.getFullYear(),d.getMonth(),1)), ymd(new Date(d.getFullYear(),d.getMonth()+1,0)));
+  const prevM=drinkSumIn(all, ymd(new Date(d.getFullYear(),d.getMonth()-1,1)), ymd(new Date(d.getFullYear(),d.getMonth(),0)));
+  return { thisM:r1(thisM/LIANG_JIN), prevM:r1(prevM/LIANG_JIN), diff:r1((thisM-prevM)/LIANG_JIN) };
+}
 function drinkCard(e, all){
   const date=STATE.date, d=parseYMD(date), today=todayYMD();
   const dow=d.getDay()===0?6:d.getDay()-1;
@@ -294,6 +314,7 @@ function drinkCard(e, all){
   const cur=r1(drinkVal(e));
   const wk=drinkSumIn(all, ymd(ws), ymd(we));
   const mo=drinkSumIn(all, ymd(ms), ymd(me));
+  const moJin=r1(mo/LIANG_JIN);
   const ld=lastDrinkDate(all);
   let lastTxt='还没有记录';
   if(ld){
@@ -301,15 +322,44 @@ function drinkCard(e, all){
     lastTxt = diff===0 ? '今天' : diff===1 ? '昨天' : `${diff} 天前`;
   }
   const ldTxt = ld ? `${ld.slice(5).replace('-','/')} · ${r1(drinkVal(all[ld]))} 两` : '';
-  return `<div class="card drink-card">
+  // 戒酒连续天数
+  const sov=drinkStreak(all);
+  // 月度趋势
+  const tr=drinkMonthTrend(all, date);
+  // 健康提示
+  const MO_LIMIT=15; // 建议每月不超过1.5斤
+  let warn='', warnCls='';
+  if(cur===0 && date===today){
+    if(sov>=7) { warn=`连续 ${sov} 天没喝，好样的！`; warnCls='drink-ok'; }
+    else if(sov>0) { warn=`今天没喝，已连续 ${sov} 天`; warnCls='drink-ok'; }
+    else warn='今天还没喝，继续保持';
+  } else if(cur>0){
+    if(cur>=15){ warn=`今天 ${cur} 两（${r1(cur/LIANG_JIN)}斤），注意控制`; warnCls='drink-bad'; }
+    else if(cur>=8){ warn=`今天 ${cur} 两，微醺就好`; warnCls='drink-warn'; }
+    else warn=`今天 ${cur} 两，适可而止`;
+  }
+  // 月度进度条
+  const moPct=Math.min(100, Math.round(moJin/MO_LIMIT*100));
+  const moBarCls=moJin>=MO_LIMIT?'drink-bad':moJin>=MO_LIMIT*0.6?'drink-warn':'drink-ok';
+  // 趋势提示
+  let trTxt='';
+  if(tr.prevM>0){ trTxt=tr.diff<0?`比上月少 ${Math.abs(tr.diff)} 斤 👍`:tr.diff>0?`比上月多 ${tr.diff} 斤`: '与上月持平'; }
+  const sovTxt = sov>0 ? `<div class="drink-stats"><div class="drink-sov"><b>${sov}</b><span>连续未饮天数</span></div></div>` : '';
+  return `<div class="card drink-card ${cur>=15?'dc-red':cur>=8?'dc-yellow':cur>0?'dc-light':''}">
     <div class="drink-head">
       <div class="section-title" style="margin:0">🍺 喝酒</div>
       <span class="drink-today">${date===today?'今天':date.slice(5).replace('-','/')}：<b>${cur?cur+' 两':'没喝'}</b>${(e.drink&&e.drink.who)?` · 和 ${esc(e.drink.who)}`:''}</span>
     </div>
+    ${warn?`<div class="drink-warn-box ${warnCls}">${warn}</div>`:''}
+    ${sovTxt}
     <div class="drink-stats">
       <div><b>${r1(wk/LIANG_JIN)}</b><span>本周（斤）</span></div>
-      <div><b>${r1(mo/LIANG_JIN)}</b><span>本月（斤）</span></div>
-      <div><b>${ld?ld.slice(5).replace('-','/'):'—'}</b><span>${ld?'最近一次 · '+lastTxt:'还没有记录'}</span></div>
+      <div><b>${moJin}</b><span>本月（斤）${trTxt?' · '+trTxt:''}</span></div>
+      <div><b>${ld?ld.slice(5).replace('-','/'):'—'}</b><span>${ld?'最近 · '+lastTxt:'还没有记录'}</span></div>
+    </div>
+    <div class="drink-limit">
+      <div class="dl-bar ${moBarCls}" style="background:linear-gradient(90deg,var(--clay) ${moPct}%,var(--line) ${moPct}%)"></div>
+      <span class="dl-text">${moJin}/${MO_LIMIT} 斤 · ${moPct>=100?'已超标':'建议月内不超过'+MO_LIMIT+'斤'}</span>
     </div>
     <div class="drink-acts">
       ${DRINK_STEP.map((v,i)=>`<button type="button" onclick="addDrink('${date}',${v})" title="加 ${v} 两${v===5?'（半斤）':''}">${['＋1 两','＋2 两','＋半斤'][i]}</button>`).join('')}
@@ -448,6 +498,18 @@ async function onThisDay(all,date){
   </div>`;
 }
 function goToday(){ STATE.date=todayYMD(); renderToday(); }
+function annivItems(){
+  if(!SET.anniv||!SET.anniv.length) return '';
+  const now=new Date();
+  return SET.anniv.map(a=>{
+    const d=parseYMD(a.date+'T00:00:00'); if(!d) return '';
+    let next=new Date(now.getFullYear(), d.getMonth(), d.getDate());
+    if(next<now) next=new Date(now.getFullYear()+1, d.getMonth(), d.getDate());
+    const days=Math.ceil((next-now)/86400000);
+    const yr = next.getFullYear()-d.getFullYear();
+    return `<div class="ff-item"><span class="ff-n">${days===0?'今天':days+'天'}</span><span class="ff-l">${a.name}${yr>0?` · ${yr}周年`:''}</span></div>`;
+  }).join('');
+}
 
 async function todayFooter(all){
   const logged=Object.values(all).filter(hasContent).length;
@@ -476,6 +538,7 @@ async function todayFooter(all){
     <div class="ff-item"><span class="ff-n">${dayOfYear}</span><span class="ff-l">今年第${dayOfYear}天</span></div>
     <div class="ff-item"><span class="ff-n">${logged}</span><span class="ff-l">总记录天</span></div>
     ${nextHol?`<div class="ff-item"><span class="ff-n">${nextDays===0?'今天':nextDays+'天'}</span><span class="ff-l">${nextHol}</span></div>`:''}
+    ${annivItems(all)}
   </div>
   <div class="card wk-sum">
     <div class="section-title">📋 本周小结（${ymd(wkStart).slice(5)} ~ ${ymd(wkEnd).slice(5)}）</div>
@@ -1407,6 +1470,16 @@ function renderSettings(){
       <div class="setting-row"><div><div class="k">导入数据</div><div class="d">从 JSON 恢复（按日期合并，取更新大者）</div></div><label class="btn">选择文件<input type="file" accept="application/json" id="importFile" hidden onchange="importData(this)"></label></div>
     </div>
     <div class="card">
+      <div class="section-title">纪念日倒数</div>
+      <p class="small muted" style="margin:-6px 0 12px">添加生日、结婚纪念日等，今日页会显示倒数天数。</p>
+      ${(SET.anniv||[]).map((a,i)=>`<div class="setting-row"><div><div class="k">${esc(a.name)}</div><div class="d">${a.date}</div></div><button class="btn danger" onclick="delAnniv(${i})">删除</button></div>`).join('')}
+      <div class="row" style="margin-top:8px">
+        <div class="field"><span class="label">名称</span><input type="text" id="annivName" placeholder="如 生日"></div>
+        <div class="field"><span class="label">日期</span><input type="date" id="annivDate"></div>
+      </div>
+      <button class="btn primary" onclick="addAnniv()">添加</button>
+    </div>
+    <div class="card">
       <div class="section-title">界面</div>
       <div class="setting-row"><div><div class="k">深色模式</div><div class="d">夜间使用更护眼</div></div>
         <button class="toggle ${SET.theme==='dark'?'on':''}" onclick="toggleTheme()"></button></div>
@@ -1454,6 +1527,13 @@ async function clearLocal(){
   if(!confirm('确定清空本地所有记录？不影响已同步到 GitHub 的数据。')) return;
   const all=await dbAll(); for(const e of all) await dbDel(e.date); toast('本地已清空','ok'); refreshCurrent();
 }
+function addAnniv(){
+  const name=$('#annivName').value.trim(), date=$('#annivDate').value;
+  if(!name||!date){ toast('请填写名称和日期','err'); return; }
+  if(!SET.anniv) SET.anniv=[];
+  SET.anniv.push({name,date}); saveSet(); toast('已添加纪念日','ok'); renderSettings();
+}
+function delAnniv(i){ SET.anniv.splice(i,1); saveSet(); renderSettings(); }
 /* 访问密码管理 */
 async function setPass(){
  const v=$('#newPass').value.trim();
