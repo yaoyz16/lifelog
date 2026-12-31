@@ -2,7 +2,7 @@
 if('serviceWorker'in navigator){
   navigator.serviceWorker.register('sw.js').catch(function(){});
   (function(){
-    var EXPECTED='20270102G';
+    var EXPECTED='20270102H';
     fetch('app.js?v='+EXPECTED,{cache:'no-store'})
       .then(function(r){return r.text();})
       .then(function(txt){
