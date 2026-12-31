@@ -1369,6 +1369,7 @@ async function renderStats(){
       ${kpi('喝酒', r1(drinkTotal/LIANG_JIN), `斤/${drinkDays}天`, drinkTotal?'kpi-accent':'muted')}
       ${kpi('连续记录', streak, '天', streak?'kpi-accent':'muted')}
     </div>
+    ${periodSummary(R, inRange, all)}
     <div class="card" style="margin-top:14px">
       <div class="section-title">${bucketLabel(R)} · 工作时长（小时）</div>
       <div class="chart">${barChart(buckets.map(b=>({l:b.label,v:b.work})),'h')}</div>
@@ -1447,6 +1448,51 @@ function yearHeatmap(all){
   html+='</div></div></div>';
   return html;
 }
+/* 周/月小结 */
+function periodSummary(R, entries, all){
+  if(entries.length===0) return '';
+  const p=R.label;
+  const logged=entries.length;
+  const moodAvg=avg(entries.map(e=>e.mood?.v).filter(v=>v!=null));
+  const me=moodAvg!=null?MOOD.find(o=>o[1]==''+Math.round(moodAvg)):null;
+  const workTotal=r1(entries.reduce((s,e)=>s+(+e.work?.hours||0),0));
+  const exEntries=entries.filter(e=>(e.exercise||[]).length);
+  const exDays=exEntries.length;
+  const exMin=entries.reduce((s,e)=>s+e.exercise.reduce((a,x)=>a+(+x.min||0),0),0);
+  const exTypes={}; entries.forEach(e=>(e.exercise||[]).forEach(x=>exTypes[x.type]=(exTypes[x.type]||0)+1));
+  const topEx=Object.entries(exTypes).sort((a,b)=>b[1]-a[1])[0];
+  const drinkTotal=r1(entries.reduce((s,e)=>s+drinkVal(e),0));
+  const drinkDays=entries.filter(e=>drinkVal(e)>0).length;
+  const sleepAvg=avg(entries.map(e=>e.sleep?.h).filter(v=>v!=null));
+  const wVals=entries.filter(e=>e.weight).map(e=>({d:e.date,w:e.weight})).sort((a,b)=>a.d.localeCompare(b.d));
+  // 上期对比
+  const prevR=periodRange(STATE.stat.period, STATE.stat.off-1);
+  const prevEntries=Object.values(all).filter(e=>{const d=parseYMD(e.date);return d>=prevR.start&&d<=prevR.end&&hasContent(e);});
+  const prevMood=prevEntries.length?avg(prevEntries.map(e=>e.mood?.v).filter(v=>v!=null)):null;
+  const prevWork=prevEntries.length?r1(prevEntries.reduce((s,e)=>s+(+e.work?.hours||0),0)):0;
+  let lines=[];
+  // 记录天数
+  lines.push(`${p}共记录 <b>${logged}</b> 天`);
+  // 心情
+  if(moodAvg!=null){
+    let s=`平均心情 <b>${me?me[0]+' '+me[2]:'—'}</b>（${moodAvg.toFixed(1)}分）`;
+    if(prevMood!=null){ const diff=moodAvg-prevMood; s+=diff>0.2?`，比上期↑${diff.toFixed(1)}`:diff<-0.2?`，比上期↓${(-diff).toFixed(1)}`:'，与上期持平'; }
+    lines.push(s);
+  }
+  // 工作
+  if(workTotal>0){ let s=`工作合计 <b>${workTotal}</b> 小时`; if(prevWork>0){ const d=workTotal-prevWork; s+=d>0?`，比上期多${d}h`:d<0?`，比上期少${-d}h`:''; } lines.push(s); }
+  // 运动
+  if(exDays>0) lines.push(`运动 <b>${exDays}</b> 天共 <b>${exMin}</b> 分钟${topEx?`，以${EX_TYPES[+topEx[0]]||topEx[0]}为主`:''}`);
+  // 睡眠
+  if(sleepAvg!=null) lines.push(`平均睡眠 <b>${sleepAvg.toFixed(1)}</b> 小时`);
+  // 喝酒
+  if(drinkTotal>0) lines.push(`喝酒 <b>${drinkDays}</b> 天共 <b>${r1(drinkTotal/LIANG_JIN)}</b> 斤${drinkDays>=3?'，注意控制':''}`);
+  else lines.push(`未饮酒 🎉`);
+  // 体重
+  if(wVals.length>=2){ const diff=wVals.at(-1).w-wVals[0].w; lines.push(`体重 <b>${wVals[0].w}</b>→<b>${wVals.at(-1).w}</b> kg（${diff>=0?'+':''}${diff.toFixed(1)}）`); }
+  return `<div class="card summary-card" style="margin-top:14px"><div class="section-title">📋 ${p}小结</div><div class="summary-text">${lines.map(l=>`<p>${l}</p>`).join('')}</div></div>`;
+}
+
 /* 年度报告 */
 function yearReport(all){
   const y=new Date().getFullYear(); const entries=Object.values(all).filter(e=>{ const d=parseYMD(e.date); return d.getFullYear()===y&&hasContent(e); }).sort((a,b)=>a.date.localeCompare(b.date));
