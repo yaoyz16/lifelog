@@ -469,7 +469,7 @@ async function todayFooter(all){
   const wkMood=avg(wkEntries.map(e=>e.mood?.v).filter(v=>v!=null));
   const wkWork=wkEntries.reduce((s,e)=>s+(+e.work?.hours||0),0);
   const wkEx=wkEntries.reduce((s,e)=>s+(e.exercise||[]).reduce((a,x)=>a+(+x.min||0),0),0);
-  const wkMoodStr=wkMood!=null?(MOOD[Math.round(wkMood)-1]?.[2]||'')+' '+wkMood.toFixed(1):'—';
+  const wkMoodStr=wkMood!=null?moodDesc(wkMood):'—';
   const todayStr=todayYMD();
   return `<div class="today-foot">
     <div class="ff-item"><span class="ff-n">${streak}</span><span class="ff-l">连续记录</span></div>
@@ -1195,7 +1195,7 @@ async function renderStats(){
   const moodDist=[1,2,3,4,5].map(v=>inRange.filter(e=>e.mood?.v===v).length);
   const sleepQDist=[1,2,3,4,5].map(v=>inRange.filter(e=>e.sleep?.q===v).length);
   const exByType={}; inRange.forEach(e=>(e.exercise||[]).forEach(x=>exByType[x.type]=(exByType[x.type]||0)+(+x.min||0)));
-  const moodAvgStr = moodAvg!=null ? (MOOD[Math.round(moodAvg)-1]?.[0]||'')+' '+moodAvg.toFixed(1) : '—';
+  const moodAvgStr = moodDesc(moodAvg);
 
   root.innerHTML=`
     <div class="period-bar">
@@ -1304,6 +1304,14 @@ function bucketize(inRange, R){
 }
 function sumEx(arr){ return arr.reduce((s,e)=>s+(e.exercise||[]).reduce((a,x)=>a+(+x.min||0),0),0); }
 function avgMood(arr){ return arr.length?avg(arr.map(e=>e.mood?.v).filter(v=>v!=null)):null; }
+function moodDesc(v){
+  if(v==null) return '—';
+  const r=Math.round(v), cl=MOOD[r-1];
+  let s=`${cl[0]} ${cl[2]} <span class="mood-num">${v.toFixed(1)}</span>`;
+  if(v<r-0.25 && r>1) s+=`<span class="mood-lean">偏${MOOD[r-2][2]}</span>`;
+  else if(v>r+0.25 && r<5) s+=`<span class="mood-lean">偏${MOOD[r][2]}</span>`;
+  return s;
+}
 
 /* 图表（纯 SVG/CSS） */
 function barChart(data, unit){
@@ -1326,7 +1334,9 @@ function lineChart(data, color='#c2553b', unit){
   // area fill under line
   const firstPt=data.findIndex(d=>d.v!=null), lastPt=data.findLastIndex?data.findLastIndex(d=>d.v!=null):(n-1-data.slice().reverse().findIndex(d=>d.v!=null));
   if(firstPt>=0&&lastPt>firstPt){ area=`M${X(firstPt).toFixed(1)} ${(H-pad).toFixed(1)} `+path.trim()+` L${X(lastPt).toFixed(1)} ${(H-pad).toFixed(1)} Z`; }
-  const grid=[0,0.5,1].map(t=>{ const y=pad+t*(H-2*pad); const val=(min+t*span); return `<line x1="${pad}" y1="${y}" x2="${W-pad}" y2="${y}"/><text x="${pad-8}" y="${y+3}" text-anchor="end" font-size="10" fill="#a89b86">${val.toFixed(1)}</text>`; }).join('');
+  const isMood=unit==='心情';
+  const fmtVal=v=> isMood ? (MOOD[Math.round(v)-1]?.[0]||'')+(MOOD[Math.round(v)-1]?.[2]||'') : v.toFixed(1);
+  const grid=[0,0.5,1].map(t=>{ const y=pad+t*(H-2*pad); const val=(min+t*span); return `<line x1="${pad}" y1="${y}" x2="${W-pad}" y2="${y}"/><text x="${pad-8}" y="${y+3}" text-anchor="end" font-size="${isMood?10:10}" fill="#a89b86">${fmtVal(val)}</text>`; }).join('');
   return `<svg class="line-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.18"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><g class="grid">${grid}</g><path d="${area}" fill="url(#lg)"/><path d="${path}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>${dots}</svg>
     <div class="legend"><i class="loc" style="background:${color}"></i>${unit||'心情'} 趋势 · ${data[0].l} ~ ${data.at(-1).l}</div>`;
 }
