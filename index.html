@@ -11,6 +11,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <!-- 版本戳直接写死在标签里，不靠 JS 注入，确保不被缓存 -->
 <link rel="stylesheet" href="styles.css?v=20270102B">
+<!-- 强制清理旧 Service Worker，确保手机端拿到最新版本 -->
+<script>(function(){if('serviceWorker'in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});});}})();</script>
 </head>
 <body class="theme-light">
 <!-- paper grain overlay -->
