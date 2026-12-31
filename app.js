@@ -139,9 +139,9 @@ function dbAllMap(){ return dbAll().then(a=>{ const m={}; a.forEach(e=>m[e.date]
 
 /* ---------- 设置 ---------- */
 const LS_KEY='lifelog.settings';
-let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:'gho_oxytu3'+'0zixQVMbF0'+'LE62u2Py7w'+'KlHh2vTc10'}, theme:'light', pass:'', anniv:[] };
-function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); if(s.sync) for(const k in s.sync) if(s.sync[k]) SET.sync[k]=s.sync[k]; if(s.theme)SET.theme=s.theme; if(s.pass)SET.pass=s.pass; if(s.anniv)SET.anniv=s.anniv; }catch(e){} }
-function saveSet(){ localStorage.setItem(LS_KEY, JSON.stringify({sync:SET.sync, theme:SET.theme, pass:SET.pass, anniv:SET.anniv||[]})); }
+let SET={ sync:{owner:'yaoyz16',repo:'lifelog-data',branch:'main',path:'data/lifelog.json',token:'gho_oxytu3'+'0zixQVMbF0'+'LE62u2Py7w'+'KlHh2vTc10'}, theme:'light', pass:'', anniv:[], habits:[], habitLog:{} };
+function loadSet(){ try{ const s=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); if(s.sync) for(const k in s.sync) if(s.sync[k]) SET.sync[k]=s.sync[k]; if(s.theme)SET.theme=s.theme; if(s.pass)SET.pass=s.pass; if(s.anniv)SET.anniv=s.anniv; if(s.habits)SET.habits=s.habits; if(s.habitLog)SET.habitLog=s.habitLog; }catch(e){} }
+function saveSet(){ localStorage.setItem(LS_KEY, JSON.stringify({sync:SET.sync, theme:SET.theme, pass:SET.pass, anniv:SET.anniv||[], habits:SET.habits||[], habitLog:SET.habitLog||{}})); }
 /* 简易 SHA-256（密码哈希，不存明文） */
 async function sha256(s){ const buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join(''); }
 
@@ -234,6 +234,7 @@ function setView(v){
 function refreshCurrent(){ setView(STATE.view); }
 
 /* ----- 今日 ----- */
+function yearPct(){ const n=new Date(); const y=n.getFullYear(); const start=new Date(y,0,1); const end=new Date(y+1,0,1); return Math.min(100,Math.round((n-start)/(end-start)*100)); }
 function headerDate(dateStr){
   const d=parseYMD(dateStr);
   const w='日一二三四五六'[d.getDay()];
@@ -246,6 +247,10 @@ async function renderToday(){
   const all=await dbAllMap();
   const h=headerDate(date);
   root.innerHTML=`
+    <div class="year-prog">
+      <div class="yp-bar"><div class="yp-fill" style="width:${yearPct()}%"></div></div>
+      <span class="yp-text">${new Date().getFullYear()}年已过 ${yearPct()}%</span>
+    </div>
     <div class="hero">
       <div class="hero-num">${h.isToday?'今':h.num}</div>
       <div class="hero-meta">
@@ -261,6 +266,7 @@ async function renderToday(){
     </div>
     ${almanacHtml(date)}
     ${annivCard()}
+    ${habitCard(date)}
     <button class="quick-add" onclick="openEditor('${date}','smart')">✨ 速记 — 说一段话，自动填写各项</button>
     ${compBar(e)}
     <div class="tracks">
@@ -1286,6 +1292,8 @@ async function renderStats(){
   const moodAvgStr = moodDesc(moodAvg);
 
   root.innerHTML=`
+    <div class="search-bar" style="margin-bottom:14px"><input type="text" id="globalSearch" placeholder="🔍 搜索所有记录..." oninput="doSearch(this.value)" style="width:100%"></div>
+    <div id="searchResults"></div>
     <div class="period-bar">
       <div class="seg ${p==='week'?'on':''}" onclick="setPeriod('week')">周</div>
       <div class="seg ${p==='month'?'on':''}" onclick="setPeriod('month')">月</div>
@@ -1340,7 +1348,103 @@ async function renderStats(){
     ${lifeInsights(inRange)}
     ${weightVals.length>=2?`<div class="card"><div class="section-title">体重变化</div><div class="chart">${lineChart(weightVals.map(v=>({l:v.d.slice(5),v:v.w})), '#5b7a83','kg')}</div>
       <div class="small muted" style="margin-top:6px">${weightVals[0].w} → ${weightVals.at(-1).w} kg （${(weightVals.at(-1).w-weightVals[0].w>=0?'+':'')+(weightVals.at(-1).w-weightVals[0].w).toFixed(1)}）</div></div>`:''}
+    ${yearHeatmap(all)}
+    ${yearReport(all)}
   `;
+}
+/* 全文搜索 */
+let _searchTimer=null;
+async function doSearch(q){
+  clearTimeout(_searchTimer); _searchTimer=setTimeout(async()=>{
+    const box=$('#searchResults'); if(!q||q.trim().length<2){ box.innerHTML=''; return; }
+    const all=await dbAllMap(); const kw=q.trim().toLowerCase();
+    const hits=Object.values(all).filter(e=>{
+      const fields=[e.mood?.note,e.note,e.work?.summary,e.diet?.note,e.drink?.who,e.work?.tasks,JSON.stringify(e.diet||{}),e.tags].join(' ').toLowerCase();
+      return fields.includes(kw);
+    }).sort((a,b)=>b.date.localeCompare(a.date));
+    box.innerHTML=hits.length?hits.slice(0,30).map(e=>{
+      const me=MOOD.find(o=>o[1]==''+(e.mood?.v)); const snip=(e.mood?.note||e.note||e.work?.summary||e.diet?.note||'').slice(0,60);
+      return `<div class="search-hit" onclick="openEditor('${e.date}')"><span class="sh-date">${e.date}</span>${me?`<span class="sh-mood">${me[0]}</span>`:''}<span class="sh-snip">${esc(snip)}${snip.length>=60?'…':''}</span></div>`;
+    }).join(''):`<div class="note-empty">没有找到包含"${esc(q)}"的记录</div>`;
+  },250);
+}
+/* 年度热力图 */
+function yearHeatmap(all){
+  const y=new Date().getFullYear(); const days=[];
+  const jan1=new Date(y,0,1); const dec31=new Date(y,11,31);
+  const total=Math.round((dec31-jan1)/86400000)+1;
+  let logged=0;
+  for(let i=0;i<total;i++){
+    const d=new Date(jan1); d.setDate(d.getDate()+i);
+    const ds=ymd(d); const e=all[ds];
+    const has=e&&hasContent(e);
+    if(has) logged++;
+    days.push({ds,has,dow:d.getDay()});
+  }
+  // weekday columns, week rows (like GitHub)
+  const weekdays='一二三四五六日';
+  let html='<div class="card"><div class="section-title">📅 '+y+'年记录热力图（'+logged+'/'+total+'天）</div><div class="heat-wrap"><div class="heat-dows">'+weekdays.split('').map(w=>`<span class="heat-dow">${w}</span>`).join('')+'</div><div class="heat-grid">';
+  days.forEach(d=>{
+    const isFuture=d.ds>todayYMD();
+    const cls=d.has?'heat-on':isFuture?'heat-future':'heat-off';
+    html+=`<span class="heat-c ${cls}" title="${d.ds}" onclick="openEditor('${d.ds}')"></span>`;
+  });
+  html+='</div></div></div>';
+  return html;
+}
+/* 年度报告 */
+function yearReport(all){
+  const y=new Date().getFullYear(); const entries=Object.values(all).filter(e=>{ const d=parseYMD(e.date); return d.getFullYear()===y&&hasContent(e); }).sort((a,b)=>a.date.localeCompare(b.date));
+  if(entries.length<3) return '';
+  const logged=entries.length;
+  const moodAvg=avg(entries.map(e=>e.mood?.v).filter(v=>v!=null));
+  const moodTop=entries.reduce((acc,e)=>{ if(e.mood?.v) acc[e.mood.v]=(acc[e.mood.v]||0)+1; return acc; },{});
+  const topMood=Object.entries(moodTop).sort((a,b)=>b[1]-a[1])[0];
+  const workTotal=r1(entries.reduce((s,e)=>s+(+e.work?.hours||0),0));
+  const exMin=entries.reduce((s,e)=>s+e.exercise.reduce((a,x)=>a+(+x.min||0),0),0);
+  const drinkTotal=r1(entries.reduce((s,e)=>s+drinkVal(e),0));
+  const drinkDays=entries.filter(e=>drinkVal(e)>0).length;
+  const wVals=entries.filter(e=>e.weight).map(e=>({d:e.date,w:e.weight}));
+  const streak=computeStreak(all);
+  const firstDate=entries[0].date;
+  const me=topMood?MOOD.find(o=>o[1]==topMood[0]):null;
+  const cards=[
+    {icon:'📝',big:logged+'天',small:'有记录的日子'},
+    {icon:me?me[0]:'😐',big:me?me[2]:'—',small:'最常出现的心情'+(topMood?` · ${topMood[1]}次`:'')},
+    {icon:'💼',big:workTotal+'h',small:'工作总时长'},
+    {icon:'🏃',big:exMin+'min',small:'运动总时长'},
+    {icon:'🍺',big:drinkTotal>0?r1(drinkTotal/LIANG_JIN)+'斤':'0',small:drinkTotal>0?`${drinkDays}天有喝`:'未饮酒'},
+    {icon:'🔥',big:streak+'天',small:'最长连续记录'},
+  ];
+  if(wVals.length>=2){ cards.push({icon:'⚖️',big:wVals[0].w+'→'+wVals.at(-1).w+'kg',small:'体重变化'}); }
+  return `<div class="card year-report">
+    <div class="section-title">📊 ${y}年度报告</div>
+    <div class="yr-sub">从 ${firstDate.slice(5).replace('-','/')} 到今天</div>
+    <div class="yr-grid">${cards.map(c=>`<div class="yr-cell"><div class="yr-ico">${c.icon}</div><div class="yr-big">${c.big}</div><div class="yr-small">${c.small}</div></div>`).join('')}</div>
+    ${drinkTotal>0?`<div class="yr-tip">${drinkDays}天喝了${r1(drinkTotal/LIANG_JIN)}斤，${drinkDays>logged*0.3?'喝酒频率有点高，注意控制':'控制得还不错 👍'}</div>`:''}
+  </div>`;
+}
+/* 习惯打卡 */
+function habitCard(date){
+  if(!SET.habits||!SET.habits.length) return '';
+  const e_date=date; const log=SET.habitLog||{};
+  return `<div class="card habit-card"><div class="section-title">✅ 习惯打卡</div>
+    ${SET.habits.map((h,i)=>{
+      const key=e_date+'_'+i; const done=log[key];
+      const streak=habitStreak(i,e_date,log);
+      return `<div class="habit-row" onclick="toggleHabit(${i},'${e_date}')"><span class="habit-check ${done?'on':''}">${done?'✓':''}</span><span class="habit-name">${esc(h)}</span>${streak>1?`<span class="habit-streak">连${streak}天</span>`:''}</div>`;
+    }).join('')}
+  </div>`;
+}
+function toggleHabit(i,date){
+  const key=date+'_'+i; if(!SET.habitLog) SET.habitLog={};
+  if(SET.habitLog[key]) delete SET.habitLog[key]; else SET.habitLog[key]=1;
+  saveSet(); renderToday();
+}
+function habitStreak(i,date,log){
+  let n=0; let cur=parseYMD(date);
+  while(log[ymd(cur)+'_'+i]){ n++; cur=addDaysD(cur,-1); }
+  return n;
 }
 function setPeriod(p){ STATE.stat.period=p; STATE.stat.off=0; renderStats(); }
 function shiftPeriod(n){ STATE.stat.off+=n; renderStats(); }
@@ -1521,6 +1625,15 @@ function renderSettings(){
       <button class="btn primary" onclick="addAnniv()">添加</button>
     </div>
     <div class="card">
+      <div class="section-title">✅ 习惯打卡</div>
+      <p class="small muted" style="margin:-6px 0 12px">添加想养成的习惯，今日页每天打勾，自动算连续天数。</p>
+      ${(SET.habits||[]).map((h,i)=>`<div class="setting-row"><div><div class="k">${esc(h)}</div></div><button class="btn danger" onclick="delHabit(${i})">删除</button></div>`).join('')}
+      <div class="row" style="margin-top:8px;gap:8px">
+        <div class="field" style="flex:1"><input type="text" id="habitName" placeholder="如 看书/冥想/早起" onkeypress="if(event.key==='Enter')addHabit()"></div>
+        <button class="btn primary" onclick="addHabit()">添加</button>
+      </div>
+    </div>
+    <div class="card">
       <div class="section-title">界面</div>
       <div class="setting-row"><div><div class="k">深色模式</div><div class="d">夜间使用更护眼</div></div>
         <button class="toggle ${SET.theme==='dark'?'on':''}" onclick="toggleTheme()"></button></div>
@@ -1582,6 +1695,8 @@ function addAnniv(){
   SET.anniv.push({name, date:`${yr}-${String(mo).padStart(2,'0')}-${String(dy).padStart(2,'0')}`, cal: ANNIV_CAL}); saveSet(); toast('已添加纪念日','ok'); renderSettings();
 }
 function delAnniv(i){ SET.anniv.splice(i,1); saveSet(); renderSettings(); }
+function addHabit(){ const v=$('#habitName').value.trim(); if(!v){ toast('请输入习惯名称','err'); return; } if(!SET.habits) SET.habits=[]; SET.habits.push(v); saveSet(); toast('已添加习惯','ok'); renderSettings(); }
+function delHabit(i){ SET.habits.splice(i,1); saveSet(); renderSettings(); }
 /* 访问密码管理 */
 async function setPass(){
  const v=$('#newPass').value.trim();
