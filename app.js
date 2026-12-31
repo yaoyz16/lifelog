@@ -260,6 +260,7 @@ async function renderToday(){
       <button onclick="navDay(1)" aria-label="后一天" ${date>=todayYMD()?'disabled':''}>›</button>
     </div>
     ${almanacHtml(date)}
+    ${annivCard()}
     <button class="quick-add" onclick="openEditor('${date}','smart')">✨ 速记 — 说一段话，自动填写各项</button>
     ${compBar(e)}
     <div class="tracks">
@@ -507,32 +508,33 @@ async function onThisDay(all,date){
   </div>`;
 }
 function goToday(){ STATE.date=todayYMD(); renderToday(); }
-function annivItems(){
+function annivCard(){
   if(!SET.anniv||!SET.anniv.length) return '';
   const now=new Date();
-  return SET.anniv.map(a=>{
+  const items=SET.anniv.map(a=>{
     const orig=parseYMD(a.date); if(!orig||isNaN(orig)) return '';
-    let nextDate;
+    let nextDate, dispDate='';
     if(a.cal==='lunar'){
-      // 农历：把今年和明年的农历月日转成公历，找下一个
       const lm=orig.getMonth()+1, ld=orig.getDate();
       for(let yr of [now.getFullYear(), now.getFullYear()+1]){
         const s=lunar2solar(yr, lm, ld, false);
         const dt=new Date(s.y, s.m-1, s.d);
         if(dt>=now){ nextDate=dt; break; }
       }
+      dispDate=LU_MONTHS[lm-1]+LU_DAYS[ld-1];
     } else {
-      // 阳历
       let next=new Date(now.getFullYear(), orig.getMonth(), orig.getDate());
       if(next<now) next=new Date(now.getFullYear()+1, orig.getMonth(), orig.getDate());
       nextDate=next;
+      dispDate=`${orig.getMonth()+1}月${orig.getDate()}日`;
     }
     if(!nextDate) return '';
     const days=Math.ceil((nextDate-now)/86400000);
     const yr=nextDate.getFullYear()-orig.getFullYear();
-    const tag=a.cal==='lunar'?'农历':'';
-    return `<div class="ff-item"><span class="ff-n">${days===0?'今天':days+'天'}</span><span class="ff-l">${a.name}${tag?' · '+tag:''}${yr>0?` · ${yr}周年`:''}</span></div>`;
-  }).join('');
+    const tag=a.cal==='lunar'?'农历':'阳历';
+    return `<div class="anniv-row"><span class="anniv-days ${days<=7?'near':''}">${days===0?'🎉 今天':days+'天'}</span><span class="anniv-name">${esc(a.name)}</span><span class="anniv-meta">${dispDate} · ${tag}${yr>0?' · '+yr+'周年':''}</span></div>`;
+  }).filter(Boolean).join('');
+  return items?`<div class="card anniv-card"><div class="section-title">🎂 纪念日倒数</div>${items}</div>`:'';
 }
 
 async function todayFooter(all){
@@ -562,7 +564,6 @@ async function todayFooter(all){
     <div class="ff-item"><span class="ff-n">${dayOfYear}</span><span class="ff-l">今年第${dayOfYear}天</span></div>
     <div class="ff-item"><span class="ff-n">${logged}</span><span class="ff-l">总记录天</span></div>
     ${nextHol?`<div class="ff-item"><span class="ff-n">${nextDays===0?'今天':nextDays+'天'}</span><span class="ff-l">${nextHol}</span></div>`:''}
-    ${annivItems(all)}
   </div>
   <div class="card wk-sum">
     <div class="section-title">📋 本周小结（${ymd(wkStart).slice(5)} ~ ${ymd(wkEnd).slice(5)}）</div>
