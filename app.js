@@ -275,6 +275,16 @@ function lastDrinkDate(all){
   const ds=Object.values(all).filter(e=>drinkVal(e)>0).map(e=>e.date).sort();
   return ds.length?ds[ds.length-1]:null;
 }
+function drinkBuddy(arr){
+  const map={};
+  arr.forEach(e=>{ if(drinkVal(e)>0 && e.drink?.who){ e.drink.who.trim().split(/[\s,，、]+/).forEach(n=>{ if(n){ map[n]=map[n]||{days:0,liang:0}; map[n].days++; map[n].liang+=drinkVal(e); } }); } });
+  const rows=Object.entries(map).sort((a,b)=>b[1].liang-a[1].liang);
+  if(!rows.length) return '';
+  const maxL=rows[0][1].liang;
+  return `<div class="card"><div class="section-title">🍻 酒友汇总</div>
+    <div class="drink-list">${rows.map(([n,d])=>`<div class="drink-row"><span class="dl-date">${esc(n)}</span><span class="dl-bar"><i style="width:${Math.max(8,Math.round(d.liang/maxL*100))}%"></i></span><span class="dl-val">${r1(d.liang/LIANG_JIN)} 斤 · ${d.days} 次</span></div>`).join('')}</div>
+    <div class="small muted" style="margin-top:8px">按饮酒量排序，${rows.length} 位酒友</div></div>`;
+}
 function liangNote(v){ return v>=LIANG_JIN ? `（${r1(v/LIANG_JIN)} 斤）` : ''; }
 function drinkCard(e, all){
   const date=STATE.date, d=parseYMD(date), today=todayYMD();
@@ -294,7 +304,7 @@ function drinkCard(e, all){
   return `<div class="card drink-card">
     <div class="drink-head">
       <div class="section-title" style="margin:0">🍺 喝酒</div>
-      <span class="drink-today">${date===today?'今天':date.slice(5).replace('-','/')}：<b>${cur?cur+' 两':'没喝'}</b></span>
+      <span class="drink-today">${date===today?'今天':date.slice(5).replace('-','/')}：<b>${cur?cur+' 两':'没喝'}</b>${(e.drink&&e.drink.who)?` · 和 ${esc(e.drink.who)}`:''}</span>
     </div>
     <div class="drink-stats">
       <div><b>${r1(wk/LIANG_JIN)}</b><span>本周（斤）</span></div>
@@ -322,7 +332,7 @@ async function addDrink(date, delta){
   if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
   const cur=drinkVal(e);
   const liang=delta<=-999 ? 0 : Math.max(0, r1(cur+delta));
-  e.drink={ liang, note:(e.drink&&e.drink.note)||'' };
+  e.drink={ liang, note:(e.drink&&e.drink.note)||'', who:(e.drink&&e.drink.who)||'' };
   e.updatedAt=Date.now(); e._ts.life=Date.now();
   if(hasContent(e)) await dbPut(e); else await dbDel(date);
   toast(liang>0?`已记：${liang} 两${liangNote(liang)}`:'已清零','ok');
@@ -371,7 +381,7 @@ async function saveDrinkValue(date, liang, note, addOn){
   const val=liang===0?0:r1(liang+(addOn?cur:0));
   const oldNote=(e.drink&&e.drink.note)||'';
   const keepNote=(oldNote==='没喝'&&val>0)?'':oldNote;            // 喝上了就别留着“没喝”
-  e.drink={ liang: val, note: note||keepNote };
+  e.drink={ liang: val, note: note||keepNote, who:(e.drink&&e.drink.who)||'' };
   e.updatedAt=Date.now(); e._ts.life=Date.now();
   if(hasContent(e)) await dbPut(e); else await dbDel(date);
   pushNow(); refreshCurrent();
@@ -476,7 +486,7 @@ async function todayFooter(all){
   </div>`;
 }
 
-function blankEntry(date){ return { date, updatedAt:0, _ts:{mood:0,work:0,exercise:0,life:0}, mood:{v:null,note:''}, sleep:{h:null,q:null}, work:{hours:null,tasks:[],summary:''}, exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, drink:{liang:0}, weight:null, note:'', tags:[] }; }
+function blankEntry(date){ return { date, updatedAt:0, _ts:{mood:0,work:0,exercise:0,life:0}, mood:{v:null,note:''}, sleep:{h:null,q:null}, work:{hours:null,tasks:[],summary:''}, exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, drink:{liang:0,who:''}, weight:null, note:'', tags:[] }; }
 /* 模块级合并：各模块独立比较时间戳，各自取更新的版本 */
 const MOD_FIELDS={mood:['mood','note','photos'],work:['work'],exercise:['exercise'],life:['sleep','diet','drink','weight']};
 function modTs(e,m){ return e._ts?.[m] ?? e.updatedAt ?? 0; }
@@ -625,6 +635,7 @@ function editorHtml(e, track){
   if(track==='drink'){
     const cur=e.drink&&e.drink.liang?e.drink.liang:'';
     const note=(e.drink&&e.drink.note)||'';
+    const who=(e.drink&&e.drink.who)||'';
     return `
     <div class="field">
       <span class="label">喝了几两</span>
@@ -642,6 +653,11 @@ function editorHtml(e, track){
     <div class="field">
       <span class="label">备注</span>
       <input type="text" id="drinkNote" value="${esc(note)}" placeholder="如 白酒、三两一杯、跟同事聚餐">
+    </div>
+    <div class="field">
+      <span class="label">跟谁喝</span>
+      <input type="text" id="drinkWho" value="${esc(who)}" placeholder="人名，多个用空格隔开：申飞 老王 小李">
+      <div class="small muted" style="margin-top:4px">填了人名就能在统计里汇总跟谁喝得多</div>
     </div>`;
   }
 
@@ -1019,7 +1035,7 @@ async function saveEditor(){
     const raw=val('drinkL')||'';
     const lv=drinkInputToLiang(raw);
     if(isNaN(lv)){ toast('看不懂「'+raw+'」：填数字（两），或写 半斤 / 一斤半 / 三两','err'); return; }
-    e.drink={ liang: Math.max(0, lv), note: val('drinkNote')||'' };
+    e.drink={ liang: Math.max(0, lv), note: val('drinkNote')||'', who: val('drinkWho')||'' };
     e._ts.life=Date.now();
   }
   if(track==='life'){
@@ -1043,7 +1059,7 @@ async function deleteEditor(){
   if(track==='mood'){ e.mood={v:null,note:''}; e.note=''; e.photos=undefined; e._ts=e._ts||{}; e._ts.mood=Date.now(); }
   if(track==='work'){ e.work={hours:null,tasks:[],summary:''}; e._ts=e._ts||{}; e._ts.work=Date.now(); }
   if(track==='exercise'){ e.exercise=[]; e._ts=e._ts||{}; e._ts.exercise=Date.now(); }
-  if(track==='drink'){ e.drink={liang:0,note:''}; e._ts=e._ts||{}; e._ts.life=Date.now(); }
+  if(track==='drink'){ e.drink={liang:0,note:'',who:''}; e._ts=e._ts||{}; e._ts.life=Date.now(); }
   if(track==='life'){ e.sleep={h:null,q:null}; e.diet={breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}; e.drink={liang:0}; e.weight=null; e._ts=e._ts||{}; e._ts.life=Date.now(); }
   e.updatedAt=Date.now(); if(!e._ts) e._ts={mood:0,work:0,exercise:0,life:0};
   if(hasContent(e)){ await dbPut(e); toast(`已清除${TRACK_NAMES[track]}内容`,'ok'); }
@@ -1220,9 +1236,10 @@ async function renderStats(){
     </div>
     ${drinkRows.length?`<div class="card">
       <div class="section-title">喝酒明细 · 几月几号 几两</div>
-      <div class="drink-list">${drinkRows.map(r=>`<div class="drink-row"><span class="dl-date">${Number(r.date.slice(5,7))}月${Number(r.date.slice(8,10))}日 周${'日一二三四五六'[new Date(r.date+'T00:00:00').getDay()]}</span><span class="dl-bar"><i style="width:${Math.max(6,Math.round(r.liang/maxLi*100))}%"></i></span><span class="dl-val">${r.liang} 两${liangNote(r.liang)}</span></div>`).join('')}</div>
+      <div class="drink-list">${drinkRows.map(r=>{ const e=all[r.date]; const who=e&&e.drink&&e.drink.who?e.drink.who:''; return `<div class="drink-row"><span class="dl-date">${Number(r.date.slice(5,7))}月${Number(r.date.slice(8,10))}日 周${'日一二三四五六'[new Date(r.date+'T00:00:00').getDay()]}</span><span class="dl-bar"><i style="width:${Math.max(6,Math.round(r.liang/maxLi*100))}%"></i></span><span class="dl-val">${r.liang} 两${liangNote(r.liang)}${who?' · '+esc(who):''}</span></div>`; }).join('')}</div>
       <div class="drink-total">合计 <b>${r1(drinkTotal/LIANG_JIN)}</b> 斤<span class="dt-sub">（${drinkTotal} 两）</span> · ${drinkDays} 天有喝 · 最多一天 ${maxLi} 两</div>
     </div>`:''}
+    ${drinkBuddy(inRange)}
     <div class="card">
       <div class="section-title">运动类型分布</div>
       <div class="chart">${donut(exByType)}</div>
