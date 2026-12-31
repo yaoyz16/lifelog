@@ -375,6 +375,17 @@ async function renderToday(){
 /* ----- 喝酒：按天记「两」，可汇总 ----- */
 const DRINK_STEP=[1,2,5];           // 快捷加：1两 / 2两 / 5两（半斤）
 const LIANG_JIN=10;                  // 1 斤 = 10 两
+/* 酒类换算表：不同酒类 → 白酒当量（两），按酒精量折算 */
+const CN_NUM={'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'半':0.5};
+const BEER_UNITS={'瓶':0.5, '听':0.35, '罐':0.5, '升':1.0, 'ml':0.001, '杯':0.25};
+const DRINK_TYPES={
+  '白酒':{factor:1, kw:'白酒|白|白的|高度'},
+  '啤酒':{factor:0.5, kw:'啤酒|啤|扎啤|精酿'},
+  '红酒':{factor:0.4, kw:'红酒|葡萄酒|干红'},
+  '洋酒':{factor:0.4, kw:'洋酒|威士忌|whisky|伏特加|白兰地|烈酒'},
+  '黄酒':{factor:0.3, kw:'黄酒|米酒|绍兴'},
+  '果酒':{factor:0.2, kw:'果酒|梅酒|鸡尾酒|预调'}
+};
 function drinkVal(e){ const d=(e&&e.drink)||{}; return +(d.liang ?? d.n ?? 0) || 0; }  // 兼容早期存成 {n} 的老记录
 function r1(v){ return Math.round(v*10)/10; }
 function drinkSumIn(all, from, to){
@@ -981,43 +992,50 @@ function parseDrink(text){
   const hasHe=/(喝|饮|干杯|整了|咪了|来|开)/.test(t);
   if(!hasJiu && !hasHe) return null;
   if(/没喝|没喝酒|没饮酒|不喝|戒酒|禁酒/.test(t)) return { liang:0, hit:'', type:'', note:'没喝' };
-  const num=s=> /^\d/.test(s) ? +s : (CN_NUM[s]||0);
+  const num=v=> /^\d/.test(v) ? +v : (CN_NUM[v]||0);
   const r1n=v=>Math.round(v*10)/10;
-  const NUM_CLS='(\d+(?:\.\d+)?|[一两二三四五六七八九十])';
+  // 数字或中文数字类（含"两"=2）
+  // 用正则字面量避免 new RegExp 的转义问题
+  const RE_JIN=/(\d+(?:\.\d+)?|[一两二三四五六七八九十])\s*斤(半)?/;
+  const RE_LIANG=/(\d+(?:\.\d+)?|[一二两三四五六七八九十])\s*两/;
+  const RE_BEER1=/(\d+(?:\.\d+)?|[一两二三四五六七八九十])\s*(瓶|听|罐|升|ml)\s*(?:啤酒|啤)?/;
+  const RE_BEER2=/(?:啤酒|啤)[^0-9一两二三四五六七八九十]*(\d+(?:\.\d+)?|[一两二三四五六七八九十])?\s*(瓶|听|罐|升|ml)?/;
+  const RE_WINE1=/(\d+(?:\.\d+)?|[一两二三四五六七八九十])\s*(杯|瓶)\s*(?:红酒|葡萄酒|干红)?/;
+  const RE_WINE2=/(?:红酒|葡萄酒|干红)[^0-9一两二三四五六七八九十]*(\d+(?:\.\d+)?|[一两二三四五六七八九十])?\s*(杯|瓶)?/;
+  const RE_WHISKEY=/(\d+(?:\.\d+)?|[一两二三四五六七八九十])\s*杯/;
+  const RE_HUANG=/(\d+(?:\.\d+)?|[一两二三四五六七八九十])\s*(碗|杯|瓶)/;
 
-  // 1) 白酒当量：半斤 / X斤 / X两
+  // 1) 白酒当量
   let m=t.match(/半斤(半)?/);
   if(m) return { liang: m[1]?7.5:5, hit:m[0], type:'白酒' };
-  m=t.match(new RegExp(NUM_CLS+'\s*斤(半)?'));
+  m=t.match(RE_JIN);
   if(m && (/^\d/.test(m[1]) || hasJiu || /喝/.test(t))) return { liang: r1n(num(m[1])*10 + (m[2]?5:0)), hit:m[0], type:'白酒' };
-  m=t.match(new RegExp(NUM_CLS+'\s*两'));
+  m=t.match(RE_LIANG);
   if(m) return { liang: r1n(num(m[1])), hit:m[0], type:'白酒' };
 
-  // 2) 红酒（先于啤酒，避免"一杯"被啤酒截走）
+  // 2) 红酒（先于啤酒，避免"一杯"被截走）
   if(/(红酒|葡萄酒|干红)/.test(t)){
-    m=t.match(new RegExp(NUM_CLS+'\s*(杯|瓶)'))
-     || t.match(/(?:红酒|葡萄酒|干红)[^0-9一两二三四五六七八九十]*(\d+(?:\.\d+)?|[一两二三四五六七八九十])?\s*(杯|瓶)?/);
+    m=t.match(RE_WINE1) || t.match(RE_WINE2);
     if(m){ const cnt=r1n(num(m[1]||'1')); const unit=m[2]||'杯';
       const factor=unit==='瓶'?2.0:0.4; return { liang:r1n(cnt*factor), hit:m[0], type:'红酒' }; }
   }
 
   // 3) 洋酒
   if(/(洋酒|威士忌|whisky|伏特加|白兰地|烈酒)/.test(t)){
-    m=t.match(new RegExp(NUM_CLS+'\s*杯'));
+    m=t.match(RE_WHISKEY);
     if(m){ const cnt=r1n(num(m[1])); return { liang:r1n(cnt*0.4), hit:m[0], type:'洋酒' }; }
   }
 
   // 4) 黄酒
   if(/(黄酒|米酒|绍兴)/.test(t)){
-    m=t.match(new RegExp(NUM_CLS+'\s*(碗|杯|瓶)'));
+    m=t.match(RE_HUANG);
     if(m){ const cnt=r1n(num(m[1])); const f={'碗':0.3,'杯':0.15,'瓶':1.5}[m[2]]||0.3;
       return { liang:r1n(cnt*f), hit:m[0], type:'黄酒' }; }
   }
 
   // 5) 啤酒
   if(/(啤|扎啤|精酿)/.test(t)){
-    m=t.match(new RegExp(NUM_CLS+'\s*(瓶|听|罐|升|ml)\s*(?:啤酒|啤)?'))
-     || t.match(/(?:啤酒|啤)[^0-9一两二三四五六七八九十]*(\d+(?:\.\d+)?|[一两二三四五六七八九十])?\s*(瓶|听|罐|升|ml)?/);
+    m=t.match(RE_BEER1) || t.match(RE_BEER2);
     if(m){
       const cnt=r1n(num(m[1]||'1')); const unit=m[2]||'瓶';
       const factor=BEER_UNITS[unit]||0.5;
