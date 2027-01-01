@@ -996,7 +996,7 @@ async function todayFooter(all){
 
 function blankEntry(date){ return { date, updatedAt:0, _ts:{mood:0,work:0,exercise:0,life:0}, mood:{v:null,note:''}, sleep:{h:null,q:null}, work:{hours:null,tasks:[],summary:''}, exercise:[], diet:{breakfast:'',lunch:'',dinner:'',snacks:'',water:0,note:''}, drink:{liang:0,who:''}, weight:null, note:'', tags:[] }; }
 /* 模块级合并：各模块独立比较时间戳，各自取更新的版本 */
-const MOD_FIELDS={mood:['mood','note','photos'],work:['work'],exercise:['exercise'],life:['sleep','diet','drink','weight']};
+const MOD_FIELDS={mood:['mood','note','photos'],work:['work'],exercise:['exercise'],life:['sleep','diet','drink','drinks','drinkWho','weight']};
 function modTs(e,m){ return e._ts?.[m] ?? e.updatedAt ?? 0; }
 function mergeEntries(loc,rem){
   if(!loc) return rem; if(!rem) return loc;
@@ -1012,7 +1012,7 @@ function mergeEntries(loc,rem){
   out._changed=changed;
   return out;
 }
-function hasContent(e){ return (e.mood&&(e.mood.v!=null||e.mood.note))||(e.sleep&&(e.sleep.h!=null||e.sleep.q))||(e.work&&(e.work.hours||e.work.summary||e.work.tasks.length))||e.exercise.length||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))||getDrinks(e).length>0||e.weight||e.note||(e.photos&&e.photos.length); }
+function hasContent(e){ return (e.mood&&(e.mood.v!=null||e.mood.note))||(e.sleep&&(e.sleep.h!=null||e.sleep.q))||(e.work&&(e.work.hours||e.work.summary||e.work.tasks.length))||e.exercise.length||(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner||e.diet.note))||getDrinks(e).length>0||e.drinkWho||e.weight||e.note||(e.photos&&e.photos.length); }
 
 function moodTile(e){
   const m=MOOD.find(x=>x[1]==''+(e.mood?.v));
