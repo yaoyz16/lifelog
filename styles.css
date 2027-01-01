@@ -490,10 +490,18 @@ textarea{resize:vertical;min-height:60px;line-height:1.6;}
 
 /* 年度热力图 */
 .heat-wrap{display:flex;gap:4px;margin-top:10px;overflow-x:auto;}
-.heat-dows{display:flex;flex-direction:column;gap:2px;padding-top:0;}
-.heat-dow{font-size:10px;color:var(--muted);height:13px;line-height:13px;text-align:center;}
-.heat-grid{display:grid;grid-template-rows:repeat(7,13px);grid-auto-flow:column;gap:2px;}
-.heat-c{width:13px;height:13px;border-radius:3px;}
+.heat-dows{display:flex;flex-direction:column;gap:2px;padding-top:18px;}
+.heat-dow{font-size:10px;color:var(--muted);height:15px;line-height:15px;text-align:center;}
+.heat-grid{display:grid;grid-template-rows:repeat(7,15px);grid-auto-flow:column;gap:2px;position:relative;}
+.heat-c{width:15px;height:15px;border-radius:4px;background:var(--bg2);cursor:pointer;transition:transform .1s,box-shadow .1s;}
+.heat-c:hover{transform:scale(1.4);box-shadow:0 2px 6px rgba(0,0,0,.2);z-index:5;position:relative;}
+.heat-c.l1{background:#e9d9c8}.heat-c.l2{background:#e0b38c}.heat-c.l3{background:#d2875a}.heat-c.l4{background:var(--clay)}
+.heat-c.today{outline:2px solid var(--ink);outline-offset:1px;}
+.heat-c.future{opacity:.3;cursor:default;}
+.heat-c.future:hover{transform:none;box-shadow:none;}
+.heat-ml{font-size:10px;color:var(--muted);position:absolute;top:-2px;white-space:nowrap;}
+.heat-stats{font-size:13px;color:var(--ink2);margin-bottom:8px;text-align:center;}
+.heat-stats b{color:var(--clay);font-size:15px;}
 .heat-on{background:var(--clay);}
 .heat-off{background:var(--bg2);}
 .heat-future{background:transparent;border:1px dashed var(--line);}
