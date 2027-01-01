@@ -1700,9 +1700,10 @@ async function renderHistory(){
     </div>
     ${holList?`<div class="card" style="margin-top:14px"><div class="section-title">📅 本月节日</div><div class="hol-list">${holList}</div></div>`:''}
     <div class="card" style="margin-top:14px">
-      <div class="section-title">${y} 年记录热力</div>
+      <div class="section-title">🔥 ${y} 年记录热力图</div>
       <div class="year-heat" id="yearHeat"></div>
-      <div class="legend" style="margin-top:10px"><i class="loc" style="background:var(--bg2)"></i>无 <i class="loc" style="background:#e9d9c8"></i>少 <i class="loc" style="background:#d2875a"></i>中 <i class="loc" style="background:var(--clay)"></i>多</div>
+      <div class="legend" style="margin-top:10px"><i class="loc" style="background:var(--bg2)"></i>无 <i class="loc" style="background:#e9d9c8"></i>少 <i class="loc" style="background:#d2875a"></i>中 <i class="loc" style="background:var(--clay)"></i>多 · 有心情按心情色显示</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:6px;text-align:center">点击任意日期可编辑当日记录</div>
     </div>
     </div>`;
   const box=$('#yearHeat'); if(box) box.innerHTML=yearHeatHtml(y, all);
@@ -1736,11 +1737,38 @@ function yearHeatHtml(y, all){
   const real=[];
   for(let mo=0; mo<12; mo++){ const ld=new Date(y,mo+1,0).getDate(); for(let dd=1;dd<=ld;dd++) real.push(`${y}-${pad2(mo+1)}-${pad2(dd)}`); }
   const lead=[...Array(dowS).fill(null), ...real];
-  let html='';
-  lead.forEach(ds=>{ if(ds===null){ html+='<div class="heat-c"></div>'; return; }
-    const e=all[ds]; let lvl=0;
-    if(e && hasContent(e)){ let n=0; if(e.mood?.v!=null)n++; if(e.sleep?.h!=null)n++; if(e.work?.hours||e.work?.summary)n++; if(e.exercise?.length)n++; if(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner))n++; if(e.weight)n++; if(e.note)n++; lvl=n>=5?4:n>=3?3:n>=1?2:0; }
-    html+=`<div class="heat-c ${lvl?'l'+lvl:''} ${ds===todayYMD()?'today':''}" title="${ds}"></div>`; });
+  // 月份标签：每列对应一周,在月初位置标注月份
+  let monthLabels='';
+  let lastMonth=-1;
+  lead.forEach((ds,i)=>{ if(ds){ const mo=+ds.slice(5,7)-1; if(mo!==lastMonth && i%7===0){ monthLabels+=`<span class="heat-ml" style="grid-column:${Math.floor(i/7)+1}">${mo+1}月</span>`; lastMonth=mo; } else if(mo!==lastMonth && i%7!==0){ monthLabels+=`<span class="heat-ml" style="grid-column:${Math.floor(i/7)+2}">${mo+1}月</span>`; lastMonth=mo; } } });
+  let html=monthLabels;
+  lead.forEach(ds=>{
+    if(ds===null){ html+='<div class="heat-c"></div>'; return; }
+    const e=all[ds]; let lvl=0, moodColor='', moodEmoji='', tip=ds;
+    if(e && hasContent(e)){
+      let n=0;
+      if(e.mood?.v!=null){n++; moodEmoji=MOOD.find(o=>o[1]==''+e.mood.v)?.[0]||''; moodColor=MOOD_COLOR[e.mood.v]||'';}
+      if(e.sleep?.h!=null)n++; if(e.work?.hours||e.work?.summary)n++; if(e.exercise?.length)n++;
+      if(e.diet&&(e.diet.breakfast||e.diet.lunch||e.diet.dinner))n++; if(e.weight)n++; if(e.note)n++;
+      lvl=n>=5?4:n>=3?3:n>=1?2:0;
+      // tooltip
+      const parts=[];
+      if(moodEmoji)parts.push(moodEmoji);
+      const ds_text=drinkText(e); if(ds_text)parts.push(`🍺${ds_text}`);
+      if(e.sleep?.h!=null)parts.push(`睡${e.sleep.h}h`);
+      if(e.work?.hours)parts.push(`工作${e.work.h}h`);
+      if(e.exercise?.length)parts.push(`运动${e.exercise.length}项`);
+      tip=`${ds} ${parts.join(' · ')}`;
+    }
+    const isToday=ds===todayYMD();
+    const isFuture=ds>todayYMD();
+    const style=moodColor?`style="background:${moodColor};opacity:${0.4+lvl*0.15}"`:'';
+    html+=`<div class="heat-c ${lvl?'l'+lvl:''} ${isToday?'today':''} ${isFuture?'future':''}" ${style} title="${esc(tip)}" onclick="openEditor('${ds}')"></div>`;
+  });
+  // 统计
+  const logged=Object.values(all).filter(e=>e.date&&e.date.startsWith(String(y))&&hasContent(e)).length;
+  const total=real.length;
+  html=`<div class="heat-stats">📊 ${y}年已记录 <b>${logged}</b>/${total}天 · ${logged>0?Math.round(logged/total*100)+'%':'尚未开始'}</div>`+html;
   return html;
 }
 
