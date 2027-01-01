@@ -923,6 +923,7 @@ function goToday(){ STATE.date=todayYMD(); renderToday(); }
 function annivCard(){
   if(!SET.anniv||!SET.anniv.length) return '';
   const now=new Date();
+  const todayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   const computed=SET.anniv.map(a=>{
     const orig=parseYMD(a.date); if(!orig||isNaN(orig)) return null;
     let nextDate, dispDate='';
@@ -931,17 +932,17 @@ function annivCard(){
       for(let yr of [now.getFullYear(), now.getFullYear()+1]){
         const s=lunar2solar(yr, lm, ld, false);
         const dt=new Date(s.y, s.m-1, s.d);
-        if(dt>=now){ nextDate=dt; break; }
+        if(dt>=todayStart){ nextDate=dt; break; }
       }
       dispDate=LU_MONTHS[lm-1]+LU_DAYS[ld-1];
     } else {
       let next=new Date(now.getFullYear(), orig.getMonth(), orig.getDate());
-      if(next<now) next=new Date(now.getFullYear()+1, orig.getMonth(), orig.getDate());
+      if(next<todayStart) next=new Date(now.getFullYear()+1, orig.getMonth(), orig.getDate());
       nextDate=next;
       dispDate=`${orig.getMonth()+1}月${orig.getDate()}日`;
     }
     if(!nextDate) return null;
-    const days=Math.ceil((nextDate-now)/86400000);
+    const days=Math.ceil((nextDate-todayStart)/86400000);
     const yr=nextDate.getFullYear()-orig.getFullYear();
     const tag=a.cal==='lunar'?'农历':'阳历';
     return {name:a.name, days, yr, tag, dispDate, nextDate:ymd(nextDate)};
