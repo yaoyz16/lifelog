@@ -924,28 +924,32 @@ function annivCard(){
   if(!SET.anniv||!SET.anniv.length) return '';
   const now=new Date();
   const todayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  // 当前农历年（公历1月可能还在上一个农历年）
+  const curLunar=solar2lunar(now.getFullYear(),now.getMonth()+1,now.getDate());
+  const curLY=curLunar?curLunar.year:now.getFullYear();
   const computed=SET.anniv.map(a=>{
     const orig=parseYMD(a.date); if(!orig||isNaN(orig)) return null;
-    let nextDate, dispDate='';
+    let nextDate, dispDate='', annivYr=0;
     if(a.cal==='lunar'){
       const lm=orig.getMonth()+1, ld=orig.getDate();
-      for(let yr of [now.getFullYear(), now.getFullYear()+1]){
+      // 从当前农历年起搜3年，确保找到最近的下一次
+      for(let yr of [curLY, curLY+1, curLY+2]){
         const s=lunar2solar(yr, lm, ld, false);
         const dt=new Date(s.y, s.m-1, s.d);
-        if(dt>=todayStart){ nextDate=dt; break; }
+        if(dt>=todayStart){ nextDate=dt; annivYr=yr-orig.getFullYear(); break; }
       }
       dispDate=LU_MONTHS[lm-1]+LU_DAYS[ld-1];
     } else {
       let next=new Date(now.getFullYear(), orig.getMonth(), orig.getDate());
       if(next<todayStart) next=new Date(now.getFullYear()+1, orig.getMonth(), orig.getDate());
       nextDate=next;
+      annivYr=nextDate.getFullYear()-orig.getFullYear();
       dispDate=`${orig.getMonth()+1}月${orig.getDate()}日`;
     }
     if(!nextDate) return null;
     const days=Math.ceil((nextDate-todayStart)/86400000);
-    const yr=nextDate.getFullYear()-orig.getFullYear();
     const tag=a.cal==='lunar'?'农历':'阳历';
-    return {name:a.name, days, yr, tag, dispDate, nextDate:ymd(nextDate)};
+    return {name:a.name, days, yr:annivYr, tag, dispDate, nextDate:ymd(nextDate)};
   }).filter(Boolean).sort((a,b)=>a.days-b.days);
   if(!computed.length) return '';
   return `<div class="card anniv-card"><div class="section-title">🎂 纪念日倒数</div>
