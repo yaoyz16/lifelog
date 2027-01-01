@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>趣味学历史 · 中华五千年</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --ink:#2C2416;--paper:#F5EFE0;--paper2:#EDE5D0;--gold:#B8860B;
+  --red:#8B2D2D;--jade:#2D6E4E;--line:#D4C9A8;--bg:#E8DFC8;
+  --shadow:0 2px 12px rgba(60,40,20,.12);
+}
+body{background:var(--bg);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;font-size:15px;line-height:1.6;max-width:480px;margin:0 auto;min-height:100vh;overscroll-behavior-y:none}
+/* 页头 */
+.hd{background:linear-gradient(135deg,#3a2818,#5c3a1e);color:var(--paper);padding:20px 16px 14px;text-align:center;border-radius:0 0 20px 20px;box-shadow:var(--shadow);position:sticky;top:0;z-index:10}
+.hd h1{font-size:22px;letter-spacing:2px;font-weight:700}
+.hd .sub{font-size:12px;opacity:.7;margin-top:4px}
+/* 导航 */
+.tabs{display:flex;gap:4px;padding:8px 12px;background:var(--paper);border-radius:14px;margin:10px 12px 0;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.tab{flex:1;text-align:center;padding:10px 4px;font-size:14px;border-radius:10px;cursor:pointer;color:var(--ink);opacity:.5;transition:all .2s;white-space:nowrap}
+.tab.active{background:var(--ink);color:var(--paper);opacity:1;font-weight:600}
+.tab:active{transform:scale(.95)}
+/* 页面容器 */
+.page{padding:12px 14px 80px;display:none}
+.page.active{display:block;animation:fade .3s ease}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+/* 朝代时间线 */
+.tl-item{display:flex;align-items:center;gap:10px;background:var(--paper);border-radius:14px;padding:12px 14px;margin-bottom:8px;box-shadow:var(--shadow);cursor:pointer;transition:all .2s;border-left:4px solid var(--gold)}
+.tl-item:active{transform:scale(.98)}
+.tl-emo{font-size:28px;flex-shrink:0;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--paper2)}
+.tl-info{flex:1;min-width:0}
+.tl-name{font-size:16px;font-weight:700;color:var(--ink)}
+.tl-fact{font-size:12px;color:#666;margin-top:2px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tl-year{font-size:11px;color:var(--gold);margin-top:1px}
+.tl-arrow{color:var(--line);font-size:18px}
+/* 朝代详情面板 */
+.dyn-panel{position:fixed;top:0;left:0;right:0;bottom:0;background:var(--bg);z-index:100;display:none;overflow-y:auto;max-width:480px;margin:0 auto}
+.dyn-panel.show{display:block;animation:slideUp .3s ease}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.dyn-hd{padding:16px;background:var(--ink);color:var(--paper);display:flex;align-items:center;gap:10px;position:sticky;top:0}
+.dyn-hd .back{font-size:24px;cursor:pointer}
+.dyn-hd h2{font-size:18px;flex:1}
+.dyn-body{padding:14px}
+.dyn-card{background:var(--paper);border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:var(--shadow)}
+.dyn-card h3{font-size:15px;color:var(--red);margin-bottom:8px;border-bottom:2px solid var(--line);padding-bottom:6px}
+.dyn-card ul{list-style:none;padding:0}
+.dyn-card li{font-size:14px;padding:6px 0;border-bottom:1px dashed var(--line);line-height:1.5}
+.dyn-card li:last-child{border-bottom:none}
+.dyn-card li b{color:var(--jade)}
+/* 百宝箱卡片 */
+.gem-card{background:var(--paper);border-radius:16px;padding:16px;margin-bottom:10px;box-shadow:var(--shadow);position:relative;overflow:hidden;animation:slideR .3s ease}
+@keyframes slideR{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:translateX(0)}}
+.gem-card:active{transform:scale(.98)}
+.gem-tag{display:inline-block;font-size:11px;padding:3px 10px;border-radius:12px;margin-bottom:8px;font-weight:600}
+.tag-冷知识{background:#E8F5E9;color:#2E7D32}
+.tag-趣闻{background:#FFF3E0;color:#E65100}
+.tag-成语{background:#E3F2FD;color:#1565C0}
+.tag-八卦{background:#FCE4EC;color:#880E4F}
+.tag-穿越{background:#F3E5F5;color:#6A1B9A}
+.tag-战争{background:#FFEBEE;color:#B71C1C}
+.tag-人物{background:#FFF8E1;color:#F57F17}
+.gem-title{font-size:17px;font-weight:700;margin-bottom:6px;color:var(--ink)}
+.gem-body{font-size:14px;color:#555;line-height:1.7}
+.gem-nav{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.gem-nav button{background:none;border:1px solid var(--line);border-radius:20px;padding:6px 18px;font-size:13px;color:var(--ink);cursor:pointer}
+.gem-nav button:active{background:var(--paper2)}
+.gem-count{font-size:12px;color:#999}
+/* 答题 */
+.quiz-card{background:var(--paper);border-radius:16px;padding:20px 16px;margin-bottom:12px;box-shadow:var(--shadow);text-align:center}
+.quiz-q{font-size:17px;font-weight:700;margin-bottom:16px;line-height:1.5}
+.quiz-opts{display:flex;flex-direction:column;gap:10px}
+.quiz-opt{background:var(--paper2);border:2px solid var(--line);border-radius:12px;padding:14px;font-size:15px;cursor:pointer;transition:all .2s;text-align:left}
+.quiz-opt:active{transform:scale(.97)}
+.quiz-opt.correct{background:#C8E6C9;border-color:#4CAF50;color:#1B5E20}
+.quiz-opt.wrong{background:#FFCDD2;border-color:#F44336;color:#B71C1C}
+.quiz-opt.disabled{pointer-events:none;opacity:.7}
+.quiz-explain{background:var(--paper2);border-radius:10px;padding:12px;margin-top:14px;font-size:13px;text-align:left;display:none;line-height:1.6}
+.quiz-explain.show{display:block;animation:fade .3s}
+.quiz-score{font-size:14px;font-weight:600;color:var(--gold);margin-top:10px}
+.quiz-next{background:var(--ink)!important;color:var(--paper)!important;border:none!important;margin-top:12px;padding:12px 24px;border-radius:12px;font-size:15px;cursor:pointer;display:none}
+.quiz-next.show{display:inline-block;animation:fade .3s}
+/* 史书推荐 */
+.book-card{background:var(--paper);border-radius:14px;padding:14px;margin-bottom:8px;box-shadow:var(--shadow);display:flex;gap:12px;align-items:flex-start}
+.book-icon{font-size:28px;flex-shrink:0}
+.book-info{flex:1;min-width:0}
+.book-title{font-size:16px;font-weight:700;color:var(--ink)}
+.book-author{font-size:12px;color:var(--gold);margin-top:2px}
+.book-desc{font-size:13px;color:#666;margin-top:4px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.book-cat{display:inline-block;font-size:10px;padding:2px 8px;border-radius:8px;background:var(--paper2);color:#888;margin-top:4px}
+/* 底部 */
+.ft{text-align:center;padding:20px 16px 30px;font-size:12px;color:#999}
+.ft b{color:var(--gold)}
+/* 进度条 */
+.prog-bar{height:6px;background:var(--paper2);border-radius:3px;margin:8px 0;overflow:hidden}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--gold),var(--red));border-radius:3px;transition:width .5s}
+</style>
+</head>
+<body>
+<div class="hd">
+  <h1>📜 趣味学历史</h1>
+  <div class="sub">中华五千年 · 从远古到近代</div>
+</div>
+<div class="tabs">
+  <div class="tab active" onclick="showPage('timeline')">⏳ 时间线</div>
+  <div class="tab" onclick="showPage('gems')">💎 百宝箱</div>
+  <div class="tab" onclick="showPage('quiz')">🧠 答题</div>
+  <div class="tab" onclick="showPage('books')">📚 史书</div>
+</div>
+
+<!-- 时间线 -->
+<div class="page active" id="page-timeline"></div>
+<!-- 百宝箱 -->
+<div class="page" id="page-gems"></div>
+<!-- 答题 -->
+<div class="page" id="page-quiz"></div>
+<!-- 史书 -->
+<div class="page" id="page-books"></div>
+
+<div class="ft">📖 数据源自史书典籍 · <b>v1.0</b> · 仅供学习参考</div>
+
+<script>
+// ===== 数据 =====
+const DYNASTIES=[
+  {name:'远古传说',icon:'🦕',color:'#8B4513',year:'约前4000-前2070',fact:'盘古开天、女娲补天、三皇五帝，中华文明的源头在这里。',
+   key:['燧人氏钻木取火','伏羲创八卦','神农尝百草','黄帝战蚩尤','大禹治水','仓颉造字'],
+   people:['黄帝——人文初祖','炎帝——神农氏','蚩尤——九黎部落首领','大禹——治水英雄'],
+   event:['阪泉之战：黄帝败炎帝，两大部落融合','涿鹿之战：黄帝联合炎帝击败蚩尤','大禹治水十三年三过家门而不入']},
+  {name:'夏朝',icon:'🏯',color:'#CD853F',year:'前2070-前1600',fact:'中国第一个王朝，大禹的儿子启建立，禅让制变成了世袭制！',
+   key:['世袭制取代禅让制','夏历——最早的农历','青铜器开始使用','二里头遗址'],
+   people:['大禹——治水建国','夏启——开启世袭','少康——中兴之主','夏桀——末代暴君'],
+   event:['大禹划分九州，铸造九鼎','夏启夺位，"家天下"开始','太康失国，后羿代夏','少康中兴，复国成功','商汤灭夏，桀奔南巢']},
+  {name:'商朝',icon:'🐘',color:'#8B0000',year:'前1600-前1046',fact:'发明了甲骨文，有事没事就占卜，连今天吃啥都要问乌龟壳。',
+   key:['甲骨文——最早的成熟文字','青铜器巅峰（司母戊鼎）','殷墟遗址','人殉制度'],
+   people:['商汤——开国君主','盘庚——迁都殷地','武丁——中兴之主','妇好——女将军','商纣——末代暴君'],
+   event:['商汤伐桀，建立商朝','盘庚迁殷，商朝复兴','武丁中兴，妇好征伐四方','牧野之战，周武王灭商']},
+  {name:'西周',icon:'⚖️',color:'#FF8C00',year:'前1046-前771',fact:'周公旦制定周礼，中国人开始讲究礼貌了！分封制稳住了天下。',
+   key:['分封制','宗法制','周礼','井田制','烽火台'],
+   people:['周文王——奠基者','周武王——灭商建周','周公旦——制礼作乐','周幽王——烽火戏诸侯'],
+   event:['牧野之战，武王伐纣','周公东征，制礼作乐','国人暴动，共和行政','烽火戏诸侯，犬戎攻入镐京']},
+  {name:'春秋',icon:'⚔️',color:'#228B22',year:'前770-前476',fact:'百家争鸣，诸子百家到处跑学说，热闹得跟赶集似的。孔子周游列国。',
+   key:['百家争鸣','春秋五霸','铁器牛耕出现','私学兴起','《春秋》《诗经》'],
+   people:['孔子——儒家创始人','老子——道家创始人','管仲——齐国名相','齐桓公——春秋首霸','孙武——兵圣'],
+   event:['齐桓公尊王攘夷，九合诸侯','晋楚城濮之战','勾践卧薪尝胆灭吴','孔子周游列国十四年']},
+  {name:'战国',icon:'🗡️',color:'#1B5E20',year:'前475-前221',fact:'战国七雄争霸，合纵连横，最后被秦始皇一锅端了。',
+   key:['战国七雄','商鞅变法','都江堰','百家争鸣巅峰','《战国策》'],
+   people:['商鞅——变法强秦','孟子——亚圣','庄子——道家哲人','屈原——爱国诗人','吕不韦——奇货可居','荆轲——刺秦勇士'],
+   event:['商鞅变法，秦国崛起','长平之战，白起坑杀40万赵军','荆轲刺秦王，图穷匕见','王翦灭六国，秦统一天下']},
+  {name:'秦朝',icon:'🏛️',color:'#1a1a1a',year:'前221-前207',fact:'秦始皇统一六国，统一文字度量衡，修长城，就是没统一停车位。',
+   key:['郡县制','统一文字（小篆）','统一度量衡','修长城','焚书坑儒','兵马俑'],
+   people:['秦始皇——千古一帝','李斯——丞相','蒙恬——长城守将','赵高——指鹿为马','扶苏——公子'],
+   event:['秦灭六国，统一天下','焚书坑儒，统一思想','修筑万里长城','陈胜吴广起义','项羽入关，秦朝灭亡']},
+  {name:'西汉',icon:'🐎',color:'#FFD700',year:'前202-8',fact:'张骞出使西域开辟丝绸之路，外国货开始进入中国。汉武帝打匈奴打得爽。',
+   key:['丝绸之路','独尊儒术','造纸术雏形','察举制','《史记》'],
+   people:['刘邦——汉高祖','汉武帝——雄才大略','卫青霍去病——抗匈名将','张骞——凿空西域','司马迁——太史公','王昭君——和亲公主'],
+   event:['楚汉争霸，刘邦建汉','文景之治，休养生息','汉武帝北击匈奴','张骞出使西域，开辟丝绸之路','昭君出塞，汉匈和好']},
+  {name:'东汉',icon:'🏮',color:'#DC143C',year:'25-220',fact:'蔡伦改进造纸术，纸取代了竹简。班超投笔从戎，佛传入中国。',
+   key:['造纸术改进','佛教东传','班超通西域','宦官外戚之争','《汉书》《论衡》'],
+   people:['光武帝刘秀——中兴之主','蔡伦——改进造纸术','班超——投笔从戎','班固——著《汉书》','张衡——科学家','华佗——神医'],
+   event:['光武中兴，恢复汉室','蔡伦改进造纸术','班超经营西域三十一年','黄巾起义，天下大乱','董卓进京，军阀混战']},
+  {name:'三国',icon:'⚔️',color:'#006400',year:'220-280',fact:'魏蜀吴三国打架，刘备靠哭、曹操靠谋、孙权靠爸。诸葛亮鞠躬尽瘁。',
+   key:['三国鼎立','九品中正制','屯田制','《三国志》','诸葛亮北伐'],
+   people:['曹操——乱世枭雄','刘备——仁义之君','孙权——江东之主','诸葛亮——卧龙先生','关羽——武圣','司马懿——隐忍赢家'],
+   event:['官渡之战，曹操败袁绍','赤壁之战，三国鼎立','诸葛亮六出祁山','夷陵之战，刘备败亡','司马氏篡魏，三分归晋']},
+  {name:'晋朝',icon:'🎋',color:'#558B2F',year:'265-420',fact:'八王之乱把自己搞残了，五胡乱华，士族南渡，王羲之写《兰亭序》。',
+   key:['九品中正制','衣冠南渡','玄学清谈','书法艺术（《兰亭序》）','佛教盛行'],
+   people:['司马炎——晋武帝','王导——中兴名臣','王羲之——书圣','陶渊明——隐逸诗人','谢安——淝水之战功臣'],
+   event:['八王之乱，十六年内战','五胡乱华，永嘉之乱','衣冠南渡，东晋建立','淝水之战，谢安以少胜多','王羲之写《兰亭序》']},
+  {name:'南北朝',icon:'🗿',color:'#6D4C41',year:'420-589',fact:'南北对峙，民族大融合，北魏孝文帝穿汉服改汉姓，佛教石窟遍地开花。',
+   key:['民族大融合','孝文帝汉化改革','佛教石窟（云冈·龙门）','均田制','《水经注》《文心雕龙》'],
+   people:['北魏孝文帝——汉化改革','梁武帝——佞佛皇帝','陈庆之——白袍将军','郦道元——地理学家','刘勰——文学理论家'],
+   event:['北魏孝文帝迁都洛阳，全面汉化','梁武帝四度出家','北方六镇起义','杨坚代周建隋，统一天下']},
+  {name:'隋朝',icon:'🌉',color:'#37474F',year:'581-618',fact:'修了大运河，开创科举制，可惜跟秦朝一样二世而亡，但给唐朝铺了路。',
+   key:['大运河','科举制创立','三省六部制','均田制','赵州桥'],
+   people:['隋文帝杨坚——开国','隋炀帝杨广——亡国之君','宇文恺——建筑大师','李春——赵州桥设计者'],
+   event:['隋灭陈，统一天下','开创科举制度','修建京杭大运河','三征高句丽，民不聊生','江都兵变，隋朝灭亡']},
+  {name:'唐朝',icon:'🌸',color:'#E91E63',year:'618-907',fact:'最牛的时代！李白写诗、杨贵妃跳舞、胡人满街跑，万国来朝，长安百万人口！',
+   key:['贞观之治','开元盛世','科举完善','唐诗巅峰','丝绸之路繁荣','火药发明'],
+   people:['李世民——唐太宗','武则天——唯一女皇','李白——诗仙','杜甫——诗圣','玄奘——西天取经','杨贵妃——四大美人','唐玄宗——盛极而衰'],
+   event:['玄武门之变，李世民登基','贞观之治，大唐盛世','武则天称帝，改国号为周','开元盛世，大唐巅峰','安史之乱，由盛转衰','黄巢起义，唐朝灭亡']},
+  {name:'宋朝',icon:'🏮',color:'#1565C0',year:'960-1279',fact:'GDP占世界80%！发明了外卖、纸币、火药武器，还有世界上最早的夜市。',
+   key:['活字印刷术','火药武器','纸币（交子）','程朱理学','宋词巅峰','海上丝绸之路'],
+   people:['赵匡胤——宋太祖','王安石——改革家','苏轼——文豪','岳飞——抗金英雄','辛弃疾——词中之龙','司马光——资治通鉴','毕昇——活字印刷'],
+   event:['陈桥兵变，黄袍加身','杯酒释兵权','王安石变法','靖康之耻，北宋灭亡','岳飞抗金，风波亭遇害','崖山海战，南宋灭亡']},
+  {name:'元朝',icon:'🏹',color:'#4B0082',year:'1271-1368',fact:'蒙古人建立的朝代，版图空前辽阔，马可波罗来了都不想走。',
+   key:['行省制度','驿站系统','元曲（关汉卿）','青花瓷','郭守敬《授时历》'],
+   people:['成吉思汗——一代天骄','忽必烈——元世祖','马可波罗——意大利旅行家','关汉卿——曲圣','郭守敬——天文学家','赵孟頫——书画大家'],
+   event:['蒙古灭西夏、金、南宋','忽必烈建元，定都大都','马可波罗游历中国十七年','郭守敬编制《授时历》','红巾军起义，元朝灭亡']},
+  {name:'明朝',icon:'🐉',color:'#C62828',year:'1368-1644',fact:'郑和七下西洋，朱元璋反腐杀掉15万官员，崇祯上吊煤山。',
+   key:['郑和下西洋','《永乐大典》','废丞相设内阁','锦衣卫·东厂','一条鞭法','资本主义萌芽'],
+   people:['朱元璋——明太祖','朱棣——明成祖','郑和——航海家','王阳明——心学大师','戚继光——抗倭英雄','张居正——改革名臣','崇祯——末代皇帝'],
+   event:['朱元璋北伐，驱逐元朝','靖难之役，朱棣夺位','郑和七下西洋','土木堡之变，英宗被俘','张居正改革，一条鞭法','李自成攻入北京，明朝灭亡']},
+  {name:'清朝',icon:'🎭',color:'#6A1B9A',year:'1644-1912',fact:'最后一个封建王朝，康乾盛世很风光，但后来被列强欺负惨了。',
+   key:['康乾盛世','文字狱','闭关锁国','鸦片战争','洋务运动','《红楼梦》'],
+   people:['康熙——千古一帝','雍正——勤政之君','乾隆——风流天子','林则徐——虎门销烟','曾国藩——晚清名臣','慈禧——垂帘听政','左宗棠——收复新疆'],
+   event:['清军入关，定鼎北京','康熙平三藩、收台湾','文字狱盛行','虎门销烟，鸦片战争','甲午海战，北洋覆灭','辛亥革命，清朝灭亡']},
+  {name:'近代',icon:'🚂',color:'#2F4F4F',year:'1840-1949',fact:'从鸦片战争到新中国成立，这100年，中国人经历了太多太多……',
+   key:['鸦片战争','太平天国','洋务运动','戊戌变法','辛亥革命','五四运动','抗日战争','解放战争'],
+   people:['林则徐——睁眼看世界','孙中山——国父','袁世凯——窃国大盗','鲁迅——民族魂','蒋介石——国民党领袖','毛泽东——开国领袖'],
+   event:['1840年鸦片战争，中国沦为半殖民地','1851年太平天国起义','1898年戊戌变法，百日维新','1911年辛亥革命，推翻帝制','1937年抗日战争全面爆发','1949年新中国成立']}
+];
+
+const GEMS=[
+  {type:'冷知识',title:'秦始皇真正名字',body:'秦始皇名叫嬴政，但他其实更喜欢称呼自己为"朕"，这个字在之前是只有贵族才能使用的自称。秦始皇统一天下后，"朕"成了皇帝专属。'},
+  {type:'冷知识',title:'古代也有双十一',body:'宋朝时期，每年的农历十一月初一，商人们会举行大型促销活动，这可能是中国最早的购物节。清明上河图里就有商铺打折的痕迹！'},
+  {type:'冷知识',title:'孔子其实个子很高',body:'据《史记》记载，孔子身高九尺六寸，按周尺计算大约1.9米，是一个名副其实的大个子！而且他力气很大，能举起城门栓。'},
+  {type:'冷知识',title:'古代也有外卖服务',body:'宋朝时期，大城市已经有点外卖的服务了。小二会端着食盒送到府上，跟现代外卖一样方便。皇帝宋孝宗也是外卖爱好者！'},
+  {type:'冷知识',title:'皇帝的一天',body:'清朝皇帝每天凌晨4点就要起床，晚上7点就必须就寝。每天要早朝、批奏折、学习经史，皇帝的996比现代人更辛苦！'},
+  {type:'冷知识',title:'古代的养老金',body:'明朝规定，80岁以上的老人每月可以领米5斗、肉5斤、酒3升。90岁以上加倍，100岁以上还有特制朝服！'},
+  {type:'冷知识',title:'苏轼是个大胖子',body:'苏轼在给自己写的诗里说"饭颗山头逢杜甫，头戴笠子日卓午"，说明他认识的杜甫是戴着斗笠在太阳底下走的。而苏轼自己爱吃肉，发明了东坡肉。'},
+  {type:'冷知识',title:'古人刷牙吗？',body:'唐朝人用柳枝嚼软后刷牙，宋朝人发明了马尾毛牙刷，还配了中药牙粉。古代人的口腔卫生比你想象的讲究多了。'},
+  {type:'趣闻',title:'赵匡胤黄袍加身',body:'赵匡胤陈桥兵变被披上黄袍，其实是他弟弟赵光义和亲信提前商量好的剧本。但他母亲杜太后知道后说："你死后传位给你弟弟，别学前朝幼主误国！"'},
+  {type:'趣闻',title:'武则天造字',body:'武则天一生创造了20多个字，给自己取名"武曌"，意为日月当空照。她还把"地"改成"埊"，把"人"改成一生在上面，非常放飞自我。'},
+  {type:'趣闻',title:'乾隆是弹幕达人',body:'乾隆皇帝喜欢在各种名画上盖章题字，被戏称为古代的弹幕达人。《快雪时晴帖》被他盖了170多个章，王献之的《中秋帖》只有22字，乾隆写了几百字的题跋。'},
+  {type:'趣闻',title:'张飞是书法家',body:'张飞不仅武艺高强，还是一位书法家！他的书法作品《八濛山铭》至今仍有拓本流传，完全颠覆了人们对粗犷猛将的印象。'},
+  {type:'趣闻',title:'古代高考那些事',body:'古代科举考试要考3天，考生只能带考篮进场，里面装有干粮、蜡烛和文具，饿了就在号舍里吃东西。考试期间不能洗澡，考完出来味道感人。'},
+  {type:'趣闻',title:'李白到底多能喝',body:'李白号称"斗酒诗百篇"，一斗约等于现在的2升。但古代酒度数低（约5-10度），所以李白大概相当于一次喝三四瓶啤酒，确实是海量。'},
+  {type:'成语',title:'洛阳纸贵',body:'左思写成《三都赋》后，洛阳城的纸张供不应求，价格大涨，原来大家都在传抄他的文章！这就是最早的"爆款"效应。'},
+  {type:'成语',title:'纸上谈兵',body:'赵括长平之战只会照搬兵书，结果被秦将白起围困45天，40万赵军投降后被全部坑杀。这是中国历史上最惨烈的战役之一。'},
+  {type:'成语',title:'围魏救赵',body:'孙膑用计围攻魏国都城，迫使魏军回援，成功解了赵国之围。这是经典的"围点打援"战术，至今仍是军事教材必讲案例。'},
+  {type:'成语',title:'草木皆兵',body:'淝水之战时，前秦苻坚看到八公山上的草木以为是晋兵，结果大败而逃。东晋8万军击败前秦80万，是著名的以少胜多。'},
+  {type:'成语',title:'卧薪尝胆',body:'越王勾践被打败后，每天睡在柴火上尝苦胆，最终用了20年时间灭掉吴国复仇成功。这就是"忍辱负重"的代名词。'},
+  {type:'成语',title:'破釜沉舟',body:'项羽率军渡河后，下令把锅砸了、把船沉了，每人只带三天干粮，表示没有退路。结果楚军九战九捷，大破秦军。'},
+  {type:'成语',title:'四面楚歌',body:'项羽被围垓下，夜里听到四面传来楚地方言的歌声，以为楚地尽失，军心崩溃。虞姬自刎，项羽乌江自刎，楚汉争霸结束。'},
+  {type:'成语',title:'完璧归赵',body:'蔺相如带和氏璧出使秦国，发现秦王无意割城，便以璧上有瑕疵为由取回，威胁要撞碎玉璧，最终完整带回赵国。'},
+  {type:'八卦',title:'秦始皇的亲爸是谁？',body:'历史上关于秦始皇的亲爸有争议，有人说是吕不韦，因为赵姬原本是吕不韦的姬妾。《史记》记载秦庄襄王（异人）才是生父，但至今众说纷纭。'},
+  {type:'八卦',title:'杨贵妃体重多少？',body:'据史料推算，杨贵妃身高约1.64米，体重约138斤。这在唐朝可是标准的美人身材！唐朝以丰腴为美，杨贵妃就是那个时代的审美标准。'},
+  {type:'八卦',title:'李清照是女酒鬼？',body:'李清照的词中多次出现酒字，她喜欢喝酒是出了名的。《如梦令》里写着"常记溪亭日暮，沉醉不知归路"，喝酒喝到找不到回家的路。'},
+  {type:'八卦',title:'包拯是黑脸吗？',body:'历史记载包拯是个白面书生，并不是黑脸。但他确实公正无私，老百姓才会把他画成黑脸表示铁面无私。额头上的月牙也是后人加的。'},
+  {type:'八卦',title:'岳飞死于莫须有？',body:'秦桧用"莫须有"（也许有）的罪名害死岳飞。这三个字成了千古冤案的代名词。其实真正想杀岳飞的是宋高宗赵构，秦桧只是执行者。'},
+  {type:'八卦',title:'刘备真的摔阿斗？',body:'赵云在长坂坡浴血奋战救回阿斗，刘备接过孩子往地上一摔："为汝这孺子，几损我一员大将！"这是收买人心的经典操作，但阿斗到底摔没摔坏就不知道了。'},
+  {type:'穿越',title:'如果穿越到唐朝',body:'你可以看到李白醉酒写诗、杨贵妃跳舞、大街上有各种胡人商人，还能吃到波斯传来的美食！长安城有108坊，宵禁后不能乱逛，但元宵节三天不宵禁，通宵狂欢！'},
+  {type:'穿越',title:'如果穿越到宋朝',body:'你可以逛夜市、听宋词、看蹴鞠比赛，体验勾栏瓦舍的娱乐生活，还能点外卖送到家！宋朝的汴京有72家正店（大酒店），夜市卖烤肉、灌肺、炒肺，吃货天堂。'},
+  {type:'穿越',title:'如果穿越到明朝',body:'你可以看到郑和下西洋的宝船（长达120米！），逛南京的夫子庙，还能读到罗贯中刚写完的《三国演义》。但别忘了，锦衣卫在暗处盯着你。'},
+  {type:'穿越',title:'如果穿越到汉朝',body:'你可以跟着张骞走丝绸之路，吃葡萄、石榴、核桃（都是西域传来的），还能看霍去病打匈奴。但要小心，汉朝喝酒用大碗，不善饮的容易醉。'},
+  {type:'战争',title:'长平之战——最惨烈的围歼',body:'公元前260年，秦将白起利用赵括只会纸上谈兵的弱点，假装败退引赵军追击，然后切断粮道，围困46天。40万赵军投降后被坑杀，赵国从此一蹶不振。'},
+  {type:'战争',title:'赤壁之战——火烧连船',body:'公元208年，孙刘联军5万对曹操20万（号称80万）。周瑜用火攻，黄盖诈降，东风起火烧曹军连环船。曹操败走华容道，三国鼎立格局形成。'},
+  {type:'战争',title:'淝水之战——以少胜多经典',body:'公元383年，东晋8万军对前秦80万军。谢玄率北府兵趁秦军后退时猛冲，秦军大乱自相践踏，苻坚仓皇北逃。"风声鹤唳，草木皆兵"由此而来。'},
+  {type:'人物',title:'司马迁——忍辱写《史记》',body:'司马迁因替李陵辩护被处以宫刑，但他忍辱负重，用了14年写完《史记》52万字，记载了从黄帝到汉武帝3000年历史，被誉为"史家之绝唱，无韵之离骚"。'},
+  {type:'人物',title:'诸葛亮——鞠躬尽瘁',body:'诸葛亮27岁出山辅佐刘备，联吴抗曹、取荆州、占益州、建蜀汉。刘备死后独撑蜀汉6次北伐，54岁病逝五丈原。"出师未捷身先死，长使英雄泪满襟"。'},
+  {type:'人物',title:'岳飞——精忠报国',body:'岳飞背上刺了"尽忠报国"四个字（不是"精忠"），率岳家军抗击金兵，打得金人感叹"撼山易，撼岳家军难"。39岁被秦桧以"莫须有"罪名害死在风波亭。'},
+  {type:'人物',title:'王阳明——知行合一',body:'王阳明被贬贵州龙场，在石棺中悟道，创立"心学"。他不仅是个哲学家，还能打仗：用极少的兵力平定宁王叛乱。他说"知行合一"，知道了就要去做。'}
+];
+
+const QUIZ=[
+  {q:'秦始皇统一六国后，用什么统一了文字？',options:['金文','小篆','楷书','草书'],answer:1,explain:'小篆是秦朝官方标准字体，由李斯等人整理制定。后来简化为隶书，再到楷书。'},
+  {q:'古代科举考试中，哪个是最高级别？',options:['乡试','会试','殿试','县试'],answer:2,explain:'殿试由皇帝亲自主持，在紫禁城太和殿进行！考中的叫进士，第一名就是状元。'},
+  {q:'以下哪个不是唐朝的盛世？',options:['贞观之治','开元盛世','康乾盛世','武周盛世'],answer:2,explain:'康乾盛世是清朝康熙、雍正、乾隆时期的盛世，不是唐朝的哦！'},
+  {q:'中国古代四大发明中，哪个是东汉蔡伦改进的？',options:['指南针','造纸术','火药','印刷术'],answer:1,explain:'蔡伦改进了造纸术，用树皮、破布等廉价原料造出了便宜好用的纸。'},
+  {q:'以下哪个朝代GDP占世界80%？',options:['秦朝','汉朝','唐朝','宋朝'],answer:3,explain:'宋朝经济超级发达，GDP曾占世界80%！发明了纸币、外卖，还有最早的夜市。'},
+  {q:'"卧薪尝胆"说的是谁的故事？',options:['项羽','勾践','刘邦','韩信'],answer:1,explain:'越王勾践被吴王夫差打败后，每天睡柴火、尝苦胆，20年后灭吴复国。'},
+  {q:'赤壁之战中谁用火攻烧了曹军？',options:['诸葛亮','周瑜','关羽','赵云'],answer:1,explain:'周瑜定计、黄盖诈降、诸葛亮借东风——但火攻的主谋是周瑜，《三国演义》把功劳给了诸葛亮。'},
+  {q:'中国古代唯一的女皇帝是谁？',options:['慈禧','吕后','武则天','孝庄'],answer:2,explain:'武则天是中国历史上唯一的正统女皇帝，改国号为"周"，在位15年。'},
+  {q:'"破釜沉舟"的的主人公是谁？',options:['韩信','项羽','刘邦','白起'],answer:1,explain:'项羽率军渡河后砸锅沉船，每人只带三天粮，表示没有退路，结果九战九捷大破秦军。'},
+  {q:'丝绸之路是谁开辟的？',options:['班超','张骞','玄奘','郑和'],answer:1,explain:'张骞两次出使西域，被称为"凿空"之行，开辟了连接东西方的丝绸之路。'},
+  {q:'《史记》的作者是谁？',options:['班固','司马迁','司马光','左丘明'],answer:1,explain:'司马迁忍辱14年写成《史记》，被鲁迅赞为"史家之绝唱，无韵之离骚"。'},
+  {q:'郑和下西洋发生在哪个朝代？',options:['唐朝','宋朝','元朝','明朝'],answer:3,explain:'明成祖朱棣派郑和七下西洋，最远到达非洲东海岸，比哥伦布早了87年！'},
+  {q:'"杯酒释兵权"是谁干的？',options:['李世民','朱元璋','赵匡胤','康熙'],answer:2,explain:'宋太祖赵匡胤请将领喝酒，席间劝他们交出兵权回家享福，兵不血刃解除了武将威胁。'},
+  {q:'古代"三省六部"制始创于哪个朝代？',options:['秦朝','汉朝','隋朝','唐朝'],answer:2,explain:'隋朝确立了三省六部制（三省：中书、门下、尚书；六部：吏户礼兵刑工），延续千年。'},
+  {q:'虎门销烟的是谁？',options:['林则徐','曾国藩','左宗棠','李鸿章'],answer:0,explain:'1839年林则徐在虎门海滩销毁鸦片2万余箱，直接引发了鸦片战争，中国近代史由此开始。'},
+  {q:'活字印刷术是谁发明的？',options:['蔡伦','毕昇','沈括','宋应星'],answer:1,explain:'北宋毕昇发明了胶泥活字印刷术，比德国古腾堡早了400年，彻底改变了知识传播方式。'},
+  {q:'清朝"康乾盛世"包括哪三位皇帝？',options:['顺治·康熙·雍正','康熙·雍正·乾隆','雍正·乾隆·嘉庆','乾隆·嘉庆·道光'],answer:1,explain:'康熙、雍正、乾隆三朝共134年，是清朝最鼎盛的时期，疆域辽阔，人口暴增。'},
+  {q:'"指鹿为马"的典故出自谁？',options:['赵高','秦桧','曹操','李林甫'],answer:0,explain:'秦朝宦官赵高牵了一头鹿到朝堂上说是马，大臣们不敢反对，从此赵高权倾天下。'},
+  {q:'古代"烽火戏诸侯"的是哪位昏君？',options:['商纣王','周幽王','夏桀','陈后主'],answer:1,explain:'周幽王为博褒姒一笑，点燃烽火台戏弄诸侯，后来犬戎真来了没人救，西周灭亡。'},
+  {q:'辛亥革命发生在哪一年？',options:['1898年','1911年','1919年','1921年'],answer:1,explain:'1911年武昌起义，孙中山领导的辛亥革命推翻了延续2000多年的帝制，建立民国。'}
+];
+
+const BOOKS=[
+  {icon:'📖',title:'史记',author:'西汉·司马迁',cat:'正史',desc:'中国第一部纪传体通史，记载上自黄帝下至汉武帝三千余年历史，被誉为"史家之绝唱，无韵之离骚"。'},
+  {icon:'📘',title:'资治通鉴',author:'北宋·司马光',cat:'编年体',desc:'中国第一部编年体通史巨著，记载从战国到五代1362年历史，司马光花了19年编成，旨在"鉴前世之兴衰"。'},
+  {icon:'📕',title:'三国志',author:'西晋·陈寿',cat:'正史',desc:'记载三国时期魏蜀吴三国历史的纪传体史书，与《史记》《汉书》《后汉书》并称"前四史"，罗贯中《三国演义》的底本。'},
+  {icon:'📙',title:'左传',author:'春秋·左丘明',cat:'编年体',desc:'中国第一部叙事详细的编年体史书，记载春秋时期254年历史，文学价值极高，战争描写尤其精彩。'},
+  {icon:'📗',title:'战国策',author:'西汉·刘向编',cat:'史书',desc:'记载战国时期纵横家计策的史书，文辞雄隽，故事生动，"狐假虎威""鹬蚌相争"等成语均出自此书。'},
+  {icon:'📔',title:'汉书',author:'东汉·班固',cat:'正史',desc:'中国第一部纪传体断代史，记载西汉230年历史，开创了"断代为史"的先例，与《史记》齐名。'},
+  {icon:'📓',title:'后汉书',author:'南朝宋·范晔',cat:'正史',desc:'记载东汉195年历史的纪传体史书，文笔简洁，叙事生动，是研究东汉历史的基本史籍。'},
+  {icon:'📒',title:'容斋随笔',author:'南宋·洪迈',cat:'笔记',desc:'南宋笔记体史书的代表，内容涉及历史、文学、哲学、考据等，毛泽东生前最爱读的书之一。'},
+  {icon:'📚',title:'万历十五年',author:'黄仁宇',cat:'史论',desc:'以1587年为切入点，剖析明朝由盛转衰的深层原因，提出"大历史观"，是通俗史学的经典之作。'},
+  {icon:'📕',title:'明朝那些事儿',author:'当年明月',cat:'通俗历史',desc:'用幽默风趣的笔调讲述明朝276年历史，从朱元璋到崇祯，让无数人爱上历史，销量超千万。'},
+  {icon:'📗',title:'中国通史',author:'吕思勉',cat:'通史',desc:'民国史学大师吕思勉所著，从远古到近代，脉络清晰，简明扼要，是了解中国历史的最佳入门书。'},
+  {icon:'📘',title:'全球通史',author:'斯塔夫里阿诺斯',cat:'世界史',desc:'从全球视角审视人类历史，打破西方中心论，是中国读者了解世界历史的经典必读。'}
+];
+
+// ===== 路由 =====
+function showPage(name){
+  document.querySelectorAll('.tab').forEach((t,i)=>{t.classList.toggle('active',i==['timeline','gems','quiz','books'].indexOf(name))});
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  if(name==='gems'&&!window._gemInit)initGems();
+  if(name==='quiz'&&!window._quizInit)initQuiz();
+}
+// ===== 时间线渲染 =====
+function renderTimeline(){
+  const el=document.getElementById('page-timeline');
+  el.innerHTML=DYNASTIES.map((d,i)=>`
+    <div class="tl-item" style="border-left-color:${d.color}" onclick="showDynasty(${i})">
+      <div class="tl-emo" style="background:${d.color}22">${d.icon}</div>
+      <div class="tl-info">
+        <div class="tl-name">${d.name}</div>
+        <div class="tl-year">${d.year}</div>
+        <div class="tl-fact">${d.fact}</div>
+      </div>
+      <span class="tl-arrow">›</span>
+    </div>`).join('');
+}
+function showDynasty(i){
+  const d=DYNASTIES[i];
+  const panel=document.createElement('div');
+  panel.className='dyn-panel';
+  panel.innerHTML=`
+    <div class="dyn-hd" style="background:${d.color}">
+      <span class="back" onclick="this.closest('.dyn-panel').remove()">‹</span>
+      <h2>${d.icon} ${d.name}</h2>
+    </div>
+    <div class="dyn-body">
+      <div class="dyn-card"><h3>📅 年代</h3><p style="font-size:14px">${d.year}</p>
+        <p style="font-size:14px;margin-top:6px;color:#666">${d.fact}</p></div>
+      <div class="dyn-card"><h3>⭐ 关键词</h3><ul>${d.key.map(k=>`<li>${k}</li>`).join('')}</ul></div>
+      <div class="dyn-card"><h3>👤 代表人物</h3><ul>${d.people.map(p=>`<li>${p}</li>`).join('')}</ul></div>
+      <div class="dyn-card"><h3>📜 重大事件</h3><ul>${d.event.map(e=>`<li>${e}</li>`).join('')}</ul></div>
+    </div>`;
+  document.body.appendChild(panel);
+}
+// ===== 百宝箱 =====
+let gemIdx=0;
+function initGems(){window._gemInit=true;renderGem()}
+function renderGem(){
+  const g=GEMS[gemIdx];
+  const el=document.getElementById('page-gems');
+  el.innerHTML=`
+    <div style="text-align:center;font-size:13px;color:#999;margin-bottom:10px">第 ${gemIdx+1} / ${GEMS.length} 条 · 随机翻看历史趣闻</div>
+    <div class="gem-card">
+      <span class="gem-tag tag-${g.type}">${g.type}</span>
+      <div class="gem-title">${g.title}</div>
+      <div class="gem-body">${g.body}</div>
+      <div class="gem-nav">
+        <button onclick="gemPrev()">‹ 上一条</button>
+        <span class="gem-count">${gemIdx+1}/${GEMS.length}</span>
+        <button onclick="gemNext()">下一条 ›</button>
+      </div>
+    </div>
+    <div style="text-align:center;margin-top:14px">
+      <button onclick="gemRandom()" style="background:var(--ink);color:var(--paper);border:none;border-radius:12px;padding:12px 24px;font-size:15px;cursor:pointer">🎲 随机一条</button>
+    </div>`;
+}
+function gemNext(){gemIdx=(gemIdx+1)%GEMS.length;renderGem()}
+function gemPrev(){gemIdx=(gemIdx-1+GEMS.length)%GEMS.length;renderGem()}
+function gemRandom(){gemIdx=Math.floor(Math.random()*GEMS.length);renderGem()}
+// ===== 答题 =====
+let quizIdx=0,quizScore=0,quizAnswered=false;
+function initQuiz(){window._quizInit=true;quizIdx=0;quizScore=0;renderQuiz()}
+function renderQuiz(){
+  quizAnswered=false;
+  const q=QUIZ[quizIdx];
+  const el=document.getElementById('page-quiz');
+  el.innerHTML=`
+    <div style="text-align:center;font-size:13px;color:#999;margin-bottom:10px">第 ${quizIdx+1} / ${QUIZ.length} 题 · 当前得分 ${quizScore} 分</div>
+    <div class="progress-bar"><div class="prog-fill" style="width:${(quizIdx/QUIZ.length)*100}%"></div></div>
+    <div class="quiz-card">
+      <div class="quiz-q">${q.q}</div>
+      <div class="quiz-opts" id="quizOpts">
+        ${q.options.map((o,i)=>`<div class="quiz-opt" onclick="answerQuiz(${i})">${String.fromCharCode(65+i)}. ${o}</div>`).join('')}
+      </div>
+      <div class="quiz-explain" id="quizExplain">${q.explain}</div>
+      <button class="quiz-next" id="quizNext" onclick="nextQuiz()">${quizIdx<QUIZ.length-1?'下一题 →':'查看结果'}</button>
+    </div>`;
+}
+function answerQuiz(i){
+  if(quizAnswered)return;
+  quizAnswered=true;
+  const q=QUIZ[quizIdx];
+  const opts=document.querySelectorAll('.quiz-opt');
+  opts.forEach(o=>o.classList.add('disabled'));
+  if(i===q.answer){
+    opts[i].classList.add('correct');
+    quizScore++;
+  }else{
+    opts[i].classList.add('wrong');
+    opts[q.answer].classList.add('correct');
+  }
+  document.getElementById('quizExplain').classList.add('show');
+  document.getElementById('quizNext').classList.add('show');
+}
+function nextQuiz(){
+  if(quizIdx<QUIZ.length-1){quizIdx++;renderQuiz()}
+  else{showResult()}
+}
+function showResult(){
+  const pct=Math.round(quizScore/QUIZ.length*100);
+  let rank='';
+  if(pct===100)rank='🏆 历史学博士！你是中华文化的传承者！';
+  else if(pct>=80)rank='🎉 历史达人！五千年文明你懂大半！';
+  else if(pct>=60)rank='👍 不错！继续努力，历史很有趣！';
+  else if(pct>=40)rank='📚 还需努力，多翻翻百宝箱吧！';
+  else rank='🌱 别灰心，从头开始学也来得及！';
+  const el=document.getElementById('page-quiz');
+  el.innerHTML=`
+    <div class="quiz-card" style="padding:30px 20px">
+      <div style="font-size:48px;margin-bottom:10px">${pct===100?'🏆':pct>=80?'🎉':pct>=60?'👍':pct>=40?'📚':'🌱'}</div>
+      <div style="font-size:28px;font-weight:700;color:var(--gold);margin-bottom:8px">${quizScore} / ${QUIZ.length}</div>
+      <div style="font-size:32px;font-weight:700;color:var(--red);margin-bottom:12px">${pct}分</div>
+      <div style="font-size:15px;color:#666;margin-bottom:20px">${rank}</div>
+      <button onclick="initQuiz()" style="background:var(--ink);color:var(--paper);border:none;border-radius:12px;padding:12px 30px;font-size:15px;cursor:pointer">🔄 再来一轮</button>
+    </div>`;
+}
+// ===== 史书 =====
+function renderBooks(){
+  const el=document.getElementById('page-books');
+  el.innerHTML=`<div style="font-size:13px;color:#999;margin-bottom:10px;text-align:center">精选 ${BOOKS.length} 部史书 · 从入门到进阶</div>`+
+    BOOKS.map(b=>`
+    <div class="book-card">
+      <div class="book-icon">${b.icon}</div>
+      <div class="book-info">
+        <div class="book-title">${b.title}</div>
+        <div class="book-author">${b.author}</div>
+        <div class="book-desc">${b.desc}</div>
+        <span class="book-cat">${b.cat}</span>
+      </div>
+    </div>`).join('');
+}
+// ===== 初始化 =====
+renderTimeline();
+renderBooks();
+</script>
+</body>
+</html>
